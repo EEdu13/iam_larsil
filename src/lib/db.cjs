@@ -40,13 +40,41 @@ const config = {
   // timeouts explícitos: nada pode ficar pendurado pra sempre (senão o login "trava" em vez de errar).
   connectionTimeout: 15000,
   requestTimeout: 20000,
-  pool: { max: 10, min: 0, idleTimeoutMillis: 30000 },
+  // acquireTimeoutMillis: quanto um pedido espera na FILA por uma conexão livre (padrão do tarn: 30 s).
+  // 8 s: com o pool lotado é melhor errar logo — o CONECTA usa a última resposta boa — do que empilhar.
+  pool: { max: 25, min: 0, idleTimeoutMillis: 30000, acquireTimeoutMillis: 8000, createTimeoutMillis: 15000 },
 };
 
-// Pool resiliente: se a conexão falhar ou cair, DESCARTA a promise e reconecta na próxima chamada.
-// Antes o pool era cacheado pra sempre — uma falha transitória (piscar de rede, Azure fechando
-// conexão ociosa, redeploy) envenenava o pool e derrubava TODA a autenticação até reiniciar o processo.
+// Pool resiliente: se a CONEXÃO cair, descarta o pool e reconecta na próxima chamada.
+//
+// Incidente 04/12/2026 15:56–15:59: o mssql emite "error" no pool também quando um pedido só
+// esperou demais na fila ("operation timed out for an unknown reason" = fila cheia, não conexão
+// quebrada). O handler antigo tratava isso como queda: zerava o pool a CADA pedido atrasado, sem
+// fechar o anterior — cada pedido seguinte abria um pool novo, a fila nunca andava, e saíram 3.041
+// erros num segundo. Agora: fila cheia não derruba o pool; queda real fecha o pool antigo; o
+// connect tem prazo; e o aviso no log sai no máximo a cada 10 s.
+const PRAZO_CONNECT_MS = 20000;
 let poolPromise = null;
+let poolAtual = null;
+let ultimoAviso = 0;
+
+function avisar(msg) {
+  const agora = Date.now();
+  if (agora - ultimoAviso < 10000) return;
+  ultimoAviso = agora;
+  console.error(msg);
+}
+
+const ehFilaCheia = (err) => err && (err.name === "TimeoutError" || /operation timed out for an unknown reason/i.test(err.message || ""));
+
+function descartar(pool, motivo) {
+  if (pool !== poolAtual) return; // erro de um pool que já foi trocado: ignora
+  avisar(`[db] pool descartado (${motivo}); reconecta na próxima query`);
+  poolAtual = null;
+  poolPromise = null;
+  pool.close().catch(() => {});
+}
+
 function getPool() {
   if (!config.password) {
     throw new Error(
@@ -55,14 +83,21 @@ function getPool() {
   }
   if (!poolPromise) {
     const pool = new sql.ConnectionPool(config);
+    poolAtual = pool;
     pool.on("error", (err) => {
-      console.error("[db] pool caiu, vai reconectar na próxima query:", err.message);
-      poolPromise = null; // erro/desconexão do pool → recria na próxima getPool()
+      if (ehFilaCheia(err)) return avisar(`[db] fila do pool cheia (${config.pool.max} conexões ocupadas): pedido recusado`);
+      descartar(pool, err.message);
     });
-    poolPromise = pool.connect().catch((err) => {
-      poolPromise = null; // NÃO cacheia a promise falha → a próxima chamada tenta de novo
-      throw err;
+    let prazo;
+    const estourou = new Promise((_, rej) => {
+      prazo = setTimeout(() => rej(new Error(`connect do banco passou de ${PRAZO_CONNECT_MS / 1000}s`)), PRAZO_CONNECT_MS);
     });
+    poolPromise = Promise.race([pool.connect(), estourou])
+      .catch((err) => {
+        descartar(pool, err.message); // NÃO cacheia a promise falha → a próxima chamada tenta de novo
+        throw err;
+      })
+      .finally(() => clearTimeout(prazo));
   }
   return poolPromise;
 }

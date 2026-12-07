@@ -141,23 +141,44 @@ router.get("/me", requireAuth, (req, res) => {
 
 // Reconsulta o acesso direto do banco (papéis/permissões/escopo atuais), sem novo login.
 // Consumidores chamam para refletir mudanças de permissão sem esperar o token expirar.
-router.get("/resolve", requireAuth, async (req, res) => {
-  try {
-    const pool = await getPool();
-    // conta pode ter sido DESATIVADA pela TI depois que o token foi emitido → derruba a sessão.
-    // Traz também nome/email/telefone p/ o consumidor atualizar o contato no F5 (sem relogar).
-    const st = await pool.request().input("id", sql.Int, req.usuario.sub)
-      .query(`SELECT ATIVO, NOME, EMAIL, TELEFONE_EMPRESARIAL FROM ${IAM_SCHEMA}.IAM_USUARIOS WHERE ID=@id`);
-    const row = st.recordset[0];
-    if (!row || row.ATIVO === false) {
-      return res.status(403).json({ erro: "Sua conta está desativada. Entre em contato com a TI da empresa.", motivo: "INATIVO" });
-    }
-    const acesso = await resolverAcesso(pool, req.usuario.sub);
-    res.json({
-      usuario_id: req.usuario.sub,
+// Pedidos simultâneos da MESMA pessoa (várias abas, vários sistemas no mesmo segundo) viram uma
+// consulta só ao banco. Não é cache: assim que a consulta termina, o próximo pedido consulta de novo.
+// Incidente 04/12/2026: cada recarga de tela virava mais uma consulta idêntica na fila do pool.
+const resolvendo = new Map(); // id do usuário → Promise<{ status, corpo }>
+
+async function consultarResolve(usuarioId) {
+  const pool = await getPool();
+  // conta pode ter sido DESATIVADA pela TI depois que o token foi emitido → derruba a sessão.
+  // Traz também nome/email/telefone p/ o consumidor atualizar o contato no F5 (sem relogar).
+  const st = await pool.request().input("id", sql.Int, usuarioId)
+    .query(`SELECT ATIVO, NOME, EMAIL, TELEFONE_EMPRESARIAL FROM ${IAM_SCHEMA}.IAM_USUARIOS WHERE ID=@id`);
+  const row = st.recordset[0];
+  if (!row || row.ATIVO === false) {
+    return { status: 403, corpo: { erro: "Sua conta está desativada. Entre em contato com a TI da empresa.", motivo: "INATIVO" } };
+  }
+  const acesso = await resolverAcesso(pool, usuarioId);
+  return {
+    status: 200,
+    corpo: {
+      usuario_id: usuarioId,
       nome: row.NOME, email: row.EMAIL || null, telefone: row.TELEFONE_EMPRESARIAL || null,
       ...acesso,
-    });
+    },
+  };
+}
+
+// Reconsulta o acesso direto do banco (papéis/permissões/escopo atuais), sem novo login.
+// Consumidores chamam para refletir mudanças de permissão sem esperar o token expirar.
+router.get("/resolve", requireAuth, async (req, res) => {
+  const id = req.usuario.sub;
+  try {
+    let emAndamento = resolvendo.get(id);
+    if (!emAndamento) {
+      emAndamento = consultarResolve(id).finally(() => resolvendo.delete(id));
+      resolvendo.set(id, emAndamento);
+    }
+    const { status, corpo } = await emAndamento;
+    res.status(status).json(corpo);
   } catch (e) {
     console.error("[resolve]", e.message);
     res.status(500).json({ erro: "Falha ao resolver acesso" });
