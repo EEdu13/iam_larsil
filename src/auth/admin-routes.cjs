@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 // Fatia 2 (identidade): listar/buscar, gerar senha provisória, ativar/desativar.
 // Fatia 3 acrescenta: atribuir papel, escopo, treinamento.
-// Todas exigem admin (temporariamente via ADMIN_LOGINS no .env).
+// Todas exigem acesso ao console (ADMIN_LOGINS ou papel TI + iam.usuarios.gerenciar; ver lib/console-admin.cjs).
 // ════════════════════════════════════════════════════════════════════════════
 
 const express = require("express");

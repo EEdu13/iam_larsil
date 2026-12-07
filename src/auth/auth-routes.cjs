@@ -13,6 +13,7 @@ const { assinar } = require("../lib/jwt.cjs");
 const { auditar } = require("../lib/audit.cjs");
 const { resolverAcesso } = require("../lib/acesso.cjs");
 const { requireAuth, ADMIN_LOGINS } = require("./middleware.cjs");
+const { podeUsarConsole } = require("../lib/console-admin.cjs");
 
 const router = express.Router();
 
@@ -24,8 +25,8 @@ async function payloadDe(pool, u) {
     login: u.LOGIN,
     nome: u.NOME,
     cpf: u.CPF,
-    // Admin do console = está na lista ADMIN_LOGINS (legado) OU tem o papel TI.
-    admin: ADMIN_LOGINS.has(String(u.LOGIN).toLowerCase()) || (acesso.papeis || []).includes("TI"),
+    // Admin do console: mesma regra do requireAdmin (lib/console-admin.cjs).
+    admin: podeUsarConsole({ login: u.LOGIN, ativo: u.ATIVO, papeis: acesso.papeis, permissoes: acesso.permissoes }, ADMIN_LOGINS),
     papeis: acesso.papeis,
     permissoes: acesso.permissoes,
     escopos: acesso.escopos,
