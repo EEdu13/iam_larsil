@@ -16,7 +16,6 @@ const { auditar } = require("../lib/audit.cjs");
 const { resolverAcesso } = require("../lib/acesso.cjs");
 const { requireAuth, ADMIN_LOGINS } = require("./middleware.cjs");
 const { podeUsarConsole } = require("../lib/console-admin.cjs");
-const { podeAprovar } = require("../lib/aprovacoes-acesso.cjs");
 
 const router = express.Router();
 
@@ -79,9 +78,6 @@ router.post("/login", async (req, res) => {
       senha_provisoria: !!u.SENHA_PROVISORIA,
       usuario: {
         id: u.ID, login: u.LOGIN, nome: u.NOME, cpf: u.CPF, admin: payload.admin,
-        // só no corpo (não no token): deixa o Painel ADM abrir a aba Aprovações para quem aprova
-        // e não é da TI. A rota confere de novo no banco a cada pedido.
-        aprovador: podeAprovar({ login: u.LOGIN, ativo: u.ATIVO, permissoes: payload.permissoes }, ADMIN_LOGINS),
         email: u.EMAIL || null, telefone: u.TELEFONE_EMPRESARIAL || null,
         papeis: payload.papeis, permissoes: payload.permissoes,
         escopos: payload.escopos, global: payload.global,

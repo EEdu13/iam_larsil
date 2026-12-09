@@ -5,6 +5,9 @@
 // aprovar (merge squash + comentário + auditoria), recusar (motivo obrigatório), bloqueio de
 // autoaprovação, de checks vermelhos e de sha desatualizado, repo fora da lista, quem não é
 // aprovador, e a aba sem token configurado.
+// Travas do conselheiro (09/12): check obrigatório "guarda + build" do GitHub Actions (outro check
+// verde não basta), branch pedido/* do próprio repo, arquivo fora das telas BLOQUEIA, solicitante
+// conferido contra a branch e o autor dos commits, ninguém concede a si mesmo o poder de aprovar.
 
 const http = require("node:http");
 const assert = require("node:assert/strict");
@@ -12,8 +15,8 @@ const express = require("express");
 const { assinar } = require("../src/lib/jwt.cjs");
 const { requireAuth } = require("../src/auth/middleware.cjs");
 const { criarRotasAprovacoes } = require("../src/auth/aprovacoes-routes.cjs");
-const { lerPedido, extrairRotas, analisarArquivos, resumirChecks } = require("../src/lib/aprovacoes.cjs");
-const { podeAprovar } = require("../src/lib/aprovacoes-acesso.cjs");
+const { lerPedido, extrairRotas, analisarArquivos, resumirChecks, conferirIdentificacao, loginNaBranch, lerConfig } = require("../src/lib/aprovacoes.cjs");
+const { podeAprovar, avaliarMudancaAprovador } = require("../src/lib/aprovacoes-acesso.cjs");
 
 const PORTA_GH = 3941;
 const PORTA_APP = 3942;
@@ -55,12 +58,45 @@ const Agenda = lazy(() => import("./pages/Agenda"));
   assert.equal(resumirChecks({ check_runs: [{ name: "build", status: "completed", conclusion: "failure" }] }, null).geral, "vermelho");
   assert.equal(resumirChecks({ check_runs: [{ name: "build", status: "in_progress" }] }, null).geral, "pendente");
   assert.equal(resumirChecks({ check_runs: [] }, { statuses: [] }).geral, "sem");
+  // check obrigatório: só vale o do GitHub Actions com conclusão success
+  const GA = { slug: "github-actions" };
+  const obrig = ["guarda + build"];
+  assert.deepEqual(resumirChecks({ check_runs: [{ name: "guarda + build", app: GA, status: "completed", conclusion: "success" }] }, null, obrig).faltando, []);
+  assert.deepEqual(resumirChecks({ check_runs: [] }, { statuses: [{ context: "guarda + build", state: "success" }] }, obrig).faltando, obrig, "status externo com o mesmo nome não conta");
+  assert.deepEqual(resumirChecks({ check_runs: [{ name: "guarda + build", app: { slug: "outro-app" }, status: "completed", conclusion: "success" }] }, null, obrig).faltando, obrig, "check de outro app não conta");
+  assert.deepEqual(resumirChecks({ check_runs: [{ name: "guarda + build", app: GA, status: "completed", conclusion: "skipped" }] }, null, obrig).faltando, obrig, "pulado não é aprovado");
+  assert.deepEqual(lerConfig({}).checksObrigatorios, ["guarda + build"]);
+  assert.deepEqual(lerConfig({ APROVACOES_CHECK_OBRIGATORIO: "a, b" }).checksObrigatorios, ["a", "b"]);
+
+  // identificação: bloco × branch × autor dos commits
+  assert.equal(loginNaBranch("Eduardo.Ferreira"), "eduardo.ferreira");
+  const ok1 = { solicitante: "mayara.silva", branch: "pedido/mayara.silva-coluna-abc123", emailsAutores: ["mayara.silva@pedidos.invalid"] };
+  assert.deepEqual(conferirIdentificacao(ok1), []);
+  assert.equal(conferirIdentificacao({ ...ok1, branch: "pedido/reginaldo.silva-x-1" }).length, 1);
+  assert.equal(conferirIdentificacao({ ...ok1, emailsAutores: ["mayara.silva@pedidos.invalid", "outro@x.com"] }).length, 1);
+  assert.equal(conferirIdentificacao({ ...ok1, emailsAutores: [] }).length, 1);
+  // "ana" não se passa por "ana-maria" nem o contrário (a branch casa por prefixo, o e-mail não)
+  assert.equal(conferirIdentificacao({ solicitante: "ana", branch: "pedido/ana-maria-x-1", emailsAutores: ["ana-maria@pedidos.invalid"] }).length, 1);
 
   const adm = new Set(["eduardo.ferreira"]);
   assert.equal(podeAprovar({ login: "eduardo.ferreira", ativo: true, permissoes: [] }, adm), true);
   assert.equal(podeAprovar({ login: "x", ativo: true, permissoes: ["iam.aprovacoes.aprovar"] }, adm), true);
   assert.equal(podeAprovar({ login: "x", ativo: false, permissoes: ["iam.aprovacoes.aprovar"] }, adm), false);
   assert.equal(podeAprovar({ login: "x", ativo: true, permissoes: ["iam.usuarios.gerenciar"] }, adm), false);
+
+  // concessão do poder de aprovar
+  const COD = "iam.aprovacoes.aprovar";
+  let v = avaliarMudancaAprovador({ alvoId: 373, atorId: 373, atorLogin: "reginaldo.silva", codigos: [COD], tipo: "CONCEDER" }, adm);
+  assert.ok(v.bloqueio, "ninguém concede a si mesmo"); assert.equal(v.acaoAuditoria, "APROVADOR_CONCEDIDO");
+  v = avaliarMudancaAprovador({ alvoId: "373", atorId: 373, atorLogin: "reginaldo.silva", codigos: ["x", COD], tipo: "CONCEDER" }, adm);
+  assert.ok(v.bloqueio, "id como texto também é o próprio");
+  v = avaliarMudancaAprovador({ alvoId: 373, atorId: 465, atorLogin: "eduardo.ferreira", codigos: [COD], tipo: "CONCEDER" }, adm);
+  assert.equal(v.bloqueio, null); assert.equal(v.toca, true);
+  v = avaliarMudancaAprovador({ alvoId: 465, atorId: 465, atorLogin: "eduardo.ferreira", codigos: [COD], tipo: "CONCEDER" }, adm);
+  assert.equal(v.bloqueio, null, "ADMIN_LOGINS já aprova de qualquer jeito");
+  v = avaliarMudancaAprovador({ alvoId: 373, atorId: 373, atorLogin: "reginaldo.silva", codigos: [COD], tipo: "NEGAR" }, adm);
+  assert.equal(v.bloqueio, null); assert.equal(v.acaoAuditoria, "APROVADOR_RETIRADO");
+  assert.equal(avaliarMudancaAprovador({ alvoId: 1, atorId: 1, atorLogin: "x", codigos: ["iam.usuarios.gerenciar"], tipo: "CONCEDER" }, adm).toca, false);
   console.log("  ok  unitários (pedido, rotas, análise, checks, permissão)");
 }
 
@@ -76,10 +112,15 @@ export default function App(){return(<Routes>
 
 const bloco = (login, nome, motivo) => `Pedido via Claude.\n<!-- pedido {"solicitante":"${login}","nome":"${nome}","motivo":"${motivo}","sistema":"CONTROLADORIA"} -->`;
 const LABEL = [{ name: "pedido-de-alteracao" }];
-function pr(n, { body, sha, labels = LABEL, state = "open", merged_at = null, titulo }) {
+// branch e autor dos commits como o MCP grava: pedido/<login>-... e <login>@pedidos.invalid
+const AUTORES = {};
+function pr(n, { body, sha, labels = LABEL, state = "open", merged_at = null, titulo, login, ref, autor, repoHead = REPO }) {
+  const quem = login || (lerPedido(body).pedido || {}).solicitante || "bot";
+  AUTORES[n] = [autor || `${quem}@pedidos.invalid`];
   return {
     number: n, title: titulo || `Pedido ${n}`, body, state, merged_at, closed_at: state === "closed" ? "2026-12-08T12:00:00Z" : null,
-    html_url: `https://github.com/${REPO}/pull/${n}`, head: { sha }, base: { ref: "main" }, draft: false, user: { login: "bot-mcp" },
+    html_url: `https://github.com/${REPO}/pull/${n}`, head: { sha, ref: ref || `pedido/${quem}-pedido-${n}-abc123`, repo: { full_name: repoHead } },
+    base: { ref: "main" }, draft: false, user: { login: "bot-mcp" },
     labels, created_at: `2026-12-0${n % 9 || 1}T10:00:00Z`, updated_at: "2026-12-09T10:00:00Z", mergeable: true, additions: 7, deletions: 2,
   };
 }
@@ -91,6 +132,14 @@ const PRS = {
   15: pr(15, { body: "Sem bloco de pedido", sha: "sha15" }),
   9: pr(9, { body: bloco("mayara.silva", "MAYARA", "antigo"), sha: "sha9", state: "closed", merged_at: "2026-12-07T15:00:00Z" }),
   8: pr(8, { body: bloco("joao.torres", "JOAO", "antigo"), sha: "sha8", state: "closed" }),
+  // travas novas (todas com checks verdes, aprovador 373 = reginaldo.silva)
+  16: pr(16, { body: bloco("mayara.silva", "MAYARA", "só prévia do Railway verde"), sha: "sha16" }),
+  17: pr(17, { body: bloco("mayara.silva", "MAYARA", "check com o nome certo, app errado"), sha: "sha17" }),
+  18: pr(18, { body: bloco("mayara.silva", "MAYARA", "branch fora de pedido/"), sha: "sha18", ref: "feature/qualquer" }),
+  19: pr(19, { body: bloco("joao.torres", "JOAO", "solicitante trocado no corpo"), sha: "sha19", ref: "pedido/reginaldo.silva-x-abc123", autor: "reginaldo.silva@pedidos.invalid" }),
+  20: pr(20, { body: bloco("mayara.silva", "MAYARA", "commit de outra pessoa"), sha: "sha20", autor: "reginaldo.silva@pedidos.invalid" }),
+  21: pr(21, { body: bloco("mayara.silva", "MAYARA", "mexe no servidor"), sha: "sha21" }),
+  22: pr(22, { body: bloco("mayara.silva", "MAYARA", "vindo de fork"), sha: "sha22", repoHead: "outra-pessoa/portal-controladoria" }),
 };
 const ARQUIVOS = {
   11: [
@@ -103,13 +152,24 @@ const ARQUIVOS = {
     { filename: "server/index.js", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" },
   ],
   15: [{ filename: "src/pages/Fornecedores.tsx", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" }],
+  21: [
+    { filename: "src/pages/Fornecedores.tsx", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" },
+    { filename: "server.mjs", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" },
+  ],
 };
+for (const n of [16, 17, 18, 19, 20, 22]) ARQUIVOS[n] = ARQUIVOS[15];
+const GA = { slug: "github-actions" };
+const VERDE = [{ name: "guarda + build", app: GA, status: "completed", conclusion: "success" }];
 const CHECKS = {
-  sha11: [{ name: "build", status: "completed", conclusion: "success" }, { name: "guarda", status: "completed", conclusion: "success" }],
-  sha12: [{ name: "build", status: "completed", conclusion: "failure" }],
-  sha13: [{ name: "build", status: "completed", conclusion: "success" }],
-  sha15: [{ name: "build", status: "completed", conclusion: "success" }],
+  sha11: VERDE,
+  sha12: [{ name: "guarda + build", app: GA, status: "completed", conclusion: "failure" }],
+  sha13: VERDE,
+  sha15: VERDE,
+  sha16: [], // só o status externo da prévia (ver STATUSES)
+  sha17: [{ name: "guarda + build", app: { slug: "app-qualquer" }, status: "completed", conclusion: "success" }],
+  sha18: VERDE, sha19: VERDE, sha20: VERDE, sha21: VERDE, sha22: VERDE,
 };
+const STATUSES = { sha16: [{ context: "railway/preview", state: "success" }] };
 const chamadas = [];
 
 function ghFalso() {
@@ -135,6 +195,9 @@ function ghFalso() {
         if (req.method === "PATCH") { p.state = b.state; p.closed_at = new Date().toISOString(); return json(200, p); }
       }
       if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/pulls/(\\d+)/files$`)))) return json(200, ARQUIVOS[m[1]] || []);
+      if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/pulls/(\\d+)/commits$`)))) {
+        return json(200, (AUTORES[m[1]] || []).map((email, i) => ({ sha: `c${i}`, commit: { author: { name: "x", email } } })));
+      }
       if (req.method === "PUT" && (m = c.match(new RegExp(`^${base}/pulls/(\\d+)/merge$`)))) {
         const p = PRS[m[1]];
         if (b.sha !== p.head.sha) return json(409, { message: "Head branch was modified" });
@@ -143,7 +206,7 @@ function ghFalso() {
       }
       if (req.method === "POST" && (m = c.match(new RegExp(`^${base}/issues/(\\d+)/comments$`)))) return json(201, { id: 1 });
       if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/commits/(\\w+)/check-runs$`)))) return json(200, { check_runs: CHECKS[m[1]] || [] });
-      if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/commits/(\\w+)/status$`)))) return json(200, { statuses: [] });
+      if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/commits/(\\w+)/status$`)))) return json(200, { statuses: STATUSES[m[1]] || [] });
       if (req.method === "GET" && c === `${base}/contents/src/App.tsx`) return json(200, { encoding: "base64", content: Buffer.from(APP_TSX).toString("base64") });
       json(404, { message: "Not Found" });
     });
@@ -188,7 +251,7 @@ async function main() {
 
   const gh = ghFalso();
   await new Promise((r) => gh.listen(PORTA_GH, "127.0.0.1", r));
-  const config = { token: TOKEN_GH, repos: [REPO], label: "pedido-de-alteracao", apiBase: `http://127.0.0.1:${PORTA_GH}` };
+  const config = { token: TOKEN_GH, repos: [REPO], label: "pedido-de-alteracao", apiBase: `http://127.0.0.1:${PORTA_GH}`, checksObrigatorios: ["guarda + build"] };
   const srv = montarApp(config).listen(PORTA_APP, "127.0.0.1");
   await new Promise((r) => srv.once("listening", r));
   const A = (m, c, id, b) => chamar(PORTA_APP, m, c, id, b);
@@ -205,7 +268,7 @@ async function main() {
     r = await A("GET", "/pedidos?situacao=abertos", 465);
     assert.equal(r.status, 200);
     const nums = r.dados.pedidos.map((p) => p.numero).sort();
-    assert.deepEqual(nums, [11, 12, 13, 15], "PR sem a label fica de fora");
+    assert.deepEqual(nums, [11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22], "PR sem a label fica de fora");
     const porNum = Object.fromEntries(r.dados.pedidos.map((p) => [p.numero, p]));
     assert.equal(porNum[11].checks.geral, "verde");
     assert.equal(porNum[12].checks.geral, "vermelho");
@@ -215,7 +278,8 @@ async function main() {
 
     r = await A("GET", `/pedidos/${REPO}/11`, 465);
     assert.equal(r.status, 200);
-    assert.equal(r.dados.podeAprovar, true);
+    assert.equal(r.dados.podeAprovar, true, JSON.stringify(r.dados.bloqueios));
+    assert.equal(r.dados.pedido.checks.itens[0].obrigatorio, true);
     assert.deepEqual(r.dados.analise.telas[0].rotas, ["/fornecedores"]);
     assert.equal(r.dados.analise.telas[0].deduzida, false);
     assert.equal(r.dados.analise.componentes[0].componente, "Tabela");
@@ -248,6 +312,30 @@ async function main() {
     assert.equal(chamadas.filter((c) => c.metodo === "PUT").length, antes, "nenhum merge nos casos bloqueados");
     r = await A("POST", `/pedidos/other/repo/11/aprovar`, 465, { sha: "sha11" });
     assert.equal(r.status, 400); ok("repositório fora da lista → 400");
+
+    // ── travas do conselheiro: cada uma bloqueia na tela E no aprovar (sem merge) ──
+    const casos = [
+      [16, /verificação obrigatória \("guarda \+ build"\)/, "só status externo verde (prévia do Railway), sem a guarda"],
+      [17, /verificação obrigatória/, "check com o nome da guarda vindo de outro app"],
+      [18, /branch pedido\/\*/, "branch fora de pedido/*"],
+      [19, /Identificação do pedido inconsistente/, "solicitante do corpo não bate com a branch/autor (autoaprovação disfarçada)"],
+      [20, /Identificação do pedido inconsistente/, "commit de outra pessoa no pedido"],
+      [21, /fora das telas/, "arquivo fora de src/pages e src/components"],
+      [22, /branch pedido\/\*/, "PR vindo de fork"],
+    ];
+    for (const [n, re, nome] of casos) {
+      const d = await A("GET", `/pedidos/${REPO}/${n}`, 373);
+      assert.equal(d.status, 200);
+      assert.equal(d.dados.podeAprovar, false, `#${n} não pode ser aprovável`);
+      assert.ok(d.dados.bloqueios.some((b) => re.test(b)), `#${n}: ${JSON.stringify(d.dados.bloqueios)}`);
+      const a = await A("POST", `/pedidos/${REPO}/${n}/aprovar`, 373, { sha: `sha${n}` });
+      assert.equal(a.status, 409, `#${n} aprovar deveria dar 409`);
+      assert.ok(a.dados.bloqueios.some((b) => re.test(b)));
+      ok(`bloqueia: ${nome}`);
+    }
+    r = await A("GET", `/pedidos/${REPO}/19`, 373);
+    assert.ok(!r.dados.bloqueios.some((b) => /Você é quem pediu/.test(b)), "o bloqueio é pela inconsistência, não por confiar no corpo");
+    assert.equal(chamadas.filter((c) => c.metodo === "PUT").length, antes, "nenhum merge nos casos bloqueados");
 
     r = await A("POST", `/pedidos/${REPO}/11/aprovar`, 465, { sha: "sha11" });
     assert.equal(r.status, 200); assert.equal(r.dados.situacao, "APROVADO"); assert.deepEqual(r.dados.avisos, []);

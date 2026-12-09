@@ -36,4 +36,26 @@ function criarConferenciaAprovador(buscar, adminLogins, { cacheMs = CACHE_MS, ag
   };
 }
 
-module.exports = { PERMISSAO_APROVAR, podeAprovar, criarConferenciaAprovador };
+/**
+ * Conceder `iam.aprovacoes.aprovar` = poder de pôr código em produção dos portais. Por isso:
+ *   - ninguém concede a SI MESMO (exceto quem está em ADMIN_LOGINS, que já aprova de qualquer jeito);
+ *   - toda concessão/retirada vira uma linha própria na auditoria (APROVADOR_CONCEDIDO/RETIRADO),
+ *     destacada no console, além da EXCECAO_DEFINIDA de sempre.
+ * `tipo`: CONCEDER | NEGAR | HERDAR | REMOVER. Devolve { toca, acaoAuditoria, bloqueio }.
+ */
+function avaliarMudancaAprovador({ alvoId, atorId, atorLogin, codigos, tipo }, adminLogins) {
+  const toca = (codigos || []).includes(PERMISSAO_APROVAR);
+  if (!toca) return { toca: false, acaoAuditoria: null, bloqueio: null };
+  const concede = tipo === "CONCEDER";
+  const proprio = Number(alvoId) === Number(atorId);
+  const ehAdminFixo = adminLogins.has(String(atorLogin || "").toLowerCase());
+  return {
+    toca: true,
+    acaoAuditoria: concede ? "APROVADOR_CONCEDIDO" : "APROVADOR_RETIRADO",
+    bloqueio: concede && proprio && !ehAdminFixo
+      ? "Ninguém pode conceder a si mesmo a permissão de aprovar alterações dos portais. Peça a outra pessoa da TI."
+      : null,
+  };
+}
+
+module.exports = { PERMISSAO_APROVAR, podeAprovar, criarConferenciaAprovador, avaliarMudancaAprovador };

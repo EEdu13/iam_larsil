@@ -10,16 +10,26 @@
 // Montado em server.cjs ANTES do router /api/admin (que exige o console): quem aprova pode não ser
 // da TI. Acesso: lib/aprovacoes-acesso.cjs (ADMIN_LOGINS ou iam.aprovacoes.aprovar, conferido no banco).
 // Só repositórios de APROVACOES_REPOS são aceitos — o dono/repo da URL é conferido contra a lista.
+//
+// Travas de aprovação (conferidas de novo no servidor na hora de aprovar, nunca só na tela):
+//   - o check obrigatório (APROVACOES_CHECK_OBRIGATORIO, padrão "guarda + build", do GitHub Actions)
+//     tem que estar presente e verde — outros checks verdes não bastam;
+//   - a branch tem que ser pedido/* do próprio repositório (é onde a guarda de arquivos age);
+//   - nenhum arquivo fora de src/pages e src/components (o alerta bloqueia, não só avisa);
+//   - o solicitante do bloco tem que bater com a branch e com o autor de todos os commits;
+//   - quem pediu não aprova; rascunho, conflito e pedido já decidido também não.
 // ════════════════════════════════════════════════════════════════════════════
 
 const express = require("express");
 const {
   lerConfig, ErroGithub, criarClienteGithub, lerPedido, resumirChecks, extrairRotas, analisarArquivos, dataBrasilia,
+  conferirIdentificacao, PREFIXO_BRANCH,
 } = require("../lib/aprovacoes.cjs");
 
 const ACAO_APROVADA = "APROVACAO_APROVADA";
 const ACAO_RECUSADA = "APROVACAO_RECUSADA";
 const MAX_PATCH = 200_000; // caracteres por arquivo; acima disso o diff vem cortado
+const MAX_PAGINAS_ARQUIVOS = 3; // 300 arquivos; acima disso o pedido é bloqueado (não dá para revisar tudo)
 const CACHE_ROTAS_MS = 5 * 60 * 1000;
 
 /**
@@ -81,7 +91,13 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
       gh.get(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`).catch((e) => { if (e.status === 404) return null; throw e; }),
       gh.get(`/repos/${repo}/commits/${sha}/status`).catch((e) => { if (e.status === 404) return null; throw e; }),
     ]);
-    return resumirChecks(runs, status);
+    return resumirChecks(runs, status, config.checksObrigatorios || []);
+  }
+
+  /** E-mail do autor de cada commit do PR (o MCP faz os commits como <login>@pedidos.invalid). */
+  async function emailsAutoresDe(repo, numero) {
+    const commits = (await gh.get(`/repos/${repo}/pulls/${numero}/commits?per_page=100`)) || [];
+    return commits.map((c) => (c && c.commit && c.commit.author && c.commit.author.email) || "");
   }
 
   function resumoPedido(repo, pr) {
@@ -93,6 +109,9 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
       titulo: String(pr.title || "").slice(0, 300),
       url: pr.html_url,
       sha: pr.head && pr.head.sha,
+      branch: (pr.head && pr.head.ref) || "",
+      // a branch tem que estar no próprio repositório (PR de fork não passa pela guarda do mesmo jeito)
+      mesmoRepo: !!(pr.head && pr.head.repo && String(pr.head.repo.full_name || "").toLowerCase() === repo.toLowerCase()),
       base: pr.base && pr.base.ref,
       rascunho: !!pr.draft,
       autorGithub: pr.user && pr.user.login,
@@ -109,19 +128,48 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
     };
   }
 
-  /** Motivos que impedem a aprovação agora (lista vazia = pode aprovar). */
-  function bloqueiosDe(p, checks, pr, aprovadorLogin) {
+  /**
+   * Motivos que impedem a aprovação agora (lista vazia = pode aprovar).
+   * `ctx` = { analise, arquivosCompletos, emailsAutores } — tudo lido do GitHub nesta mesma chamada.
+   */
+  function bloqueiosDe(p, checks, pr, aprovadorLogin, ctx) {
     const b = [];
     if (p.situacao !== "ABERTO") b.push("Este pedido já foi decidido.");
     if (p.rascunho) b.push("O pedido ainda está como rascunho no GitHub.");
+    if (!p.branch.startsWith(PREFIXO_BRANCH) || !p.mesmoRepo) {
+      b.push(`O pedido não veio de uma branch ${PREFIXO_BRANCH}* do próprio repositório — a guarda de arquivos não age nele. Só pedidos abertos pelo MCP podem ser aprovados por aqui.`);
+    }
     if (!p.identificado) b.push("O pedido não diz quem pediu (falta o bloco do pedido) — não dá para garantir que não é autoaprovação.");
-    else if (p.solicitante === aprovadorLogin) b.push("Você é quem pediu esta alteração — outra pessoa precisa aprovar.");
+    else {
+      const problemas = conferirIdentificacao({ solicitante: p.solicitante, branch: p.branch, emailsAutores: ctx.emailsAutores });
+      if (problemas.length) b.push(`Identificação do pedido inconsistente (${problemas.join("; ")}). Não dá para garantir quem pediu.`);
+      else if (p.solicitante === aprovadorLogin) b.push("Você é quem pediu esta alteração — outra pessoa precisa aprovar.");
+    }
+    if (ctx.analise.alerta.length) {
+      b.push("O pedido mexe em arquivo fora das telas (src/pages e src/components) — esse tipo de mudança não pode ser aprovado por aqui.");
+    }
+    if (!ctx.arquivosCompletos) b.push("O pedido tem arquivos demais para revisar por aqui.");
     if (checks.geral === "vermelho") b.push("A verificação automática (build/guarda) falhou.");
     else if (checks.geral === "pendente") b.push("A verificação automática ainda está rodando.");
     else if (checks.geral === "sem") b.push("Nenhuma verificação automática rodou neste pedido.");
     else if (checks.geral !== "verde") b.push("Não foi possível ler a verificação automática.");
+    if (checks.geral !== "vermelho" && checks.geral !== "pendente" && (checks.faltando || []).length) {
+      b.push(`A verificação obrigatória (${checks.faltando.map((n) => `"${n}"`).join(", ")}) não rodou ou não passou neste pedido.`);
+    }
     if (pr && pr.mergeable === false) b.push("O pedido tem conflito com a versão atual e precisa ser refeito.");
     return b;
+  }
+
+  /** Lê do GitHub tudo o que as travas precisam (arquivos, autores dos commits, checks). */
+  async function contextoDe(alvo, pr, p, mapaRotas) {
+    const [arquivos, emailsAutores, checks] = await Promise.all([
+      arquivosDe(alvo.repo, alvo.numero),
+      emailsAutoresDe(alvo.repo, alvo.numero),
+      p.situacao === "ABERTO" ? checksDe(alvo.repo, p.sha) : Promise.resolve({ geral: "sem", itens: [], faltando: [] }),
+    ]);
+    const analise = analisarArquivos(arquivos, mapaRotas || {});
+    const arquivosCompletos = arquivos.length >= Number(pr.changed_files || 0) && arquivos.length < MAX_PAGINAS_ARQUIVOS * 100;
+    return { arquivos, emailsAutores, checks, analise, arquivosCompletos };
   }
 
   async function rotasDoRepo(repo, sha) {
@@ -147,7 +195,7 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
 
   async function arquivosDe(repo, numero) {
     const todos = [];
-    for (let pagina = 1; pagina <= 3; pagina++) {
+    for (let pagina = 1; pagina <= MAX_PAGINAS_ARQUIVOS; pagina++) {
       const lote = await gh.get(`/repos/${repo}/pulls/${numero}/files?per_page=100&page=${pagina}`);
       todos.push(...(lote || []));
       if (!lote || lote.length < 100) break;
@@ -221,13 +269,10 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
       const pr = await gh.get(`/repos/${alvo.repo}/pulls/${alvo.numero}`);
       if (!temLabel(pr)) return res.status(404).json({ erro: "Este PR não é um pedido de alteração." });
       const p = resumoPedido(alvo.repo, pr);
-      const [arquivos, checks, rotas] = await Promise.all([
-        arquivosDe(alvo.repo, alvo.numero),
-        p.situacao === "ABERTO" ? checksDe(alvo.repo, p.sha) : Promise.resolve({ geral: "sem", itens: [] }),
-        rotasDoRepo(alvo.repo, p.sha),
-      ]);
-      const analise = analisarArquivos(arquivos, rotas.mapa);
-      const bloqueios = bloqueiosDe(p, checks, pr, req.aprovador.login);
+      const rotas = await rotasDoRepo(alvo.repo, p.sha);
+      const ctx = await contextoDe(alvo, pr, p, rotas.mapa);
+      const { arquivos, checks, analise } = ctx;
+      const bloqueios = bloqueiosDe(p, checks, pr, req.aprovador.login, ctx);
       res.json({
         pedido: { ...p, checks, conflito: pr.mergeable === false },
         arquivos,
@@ -265,8 +310,8 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
     if (!shaRevisado || shaRevisado !== p.sha) {
       return res.status(409).json({ erro: "O pedido recebeu mudanças depois que você abriu. Atualize e revise de novo antes de aprovar." });
     }
-    const checks = await checksDe(alvo.repo, p.sha);
-    const bloqueios = bloqueiosDe(p, checks, pr, ap.login);
+    const ctx = await contextoDe(alvo, pr, p, {});
+    const bloqueios = bloqueiosDe(p, ctx.checks, pr, ap.login, ctx);
     if (bloqueios.length) return res.status(409).json({ erro: bloqueios[0], bloqueios });
 
     const quando = dataBrasilia();

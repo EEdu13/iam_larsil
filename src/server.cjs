@@ -14,7 +14,6 @@ const authRoutes = require("./auth/auth-routes.cjs");
 const adminRoutes = require("./auth/admin-routes.cjs");
 const registryRoutes = require("./auth/registry-routes.cjs");
 const fotoRoutes = require("./auth/foto-routes.cjs");
-const { rotasAprovacoesPadrao } = require("./auth/aprovacoes-routes.cjs");
 const { sincronizarColaboradores } = require("./lib/sync-colaboradores.cjs");
 
 const app = express();
@@ -26,7 +25,7 @@ app.get("/api/health", (_req, res) => res.json({ ok: true, servico: "iam-larsil"
 app.use("/api/auth", authRoutes);
 // Aprovações ANTES do /api/admin: aquele router exige o console (TI) para tudo, e quem aprova
 // pedidos de alteração de tela pode não ser da TI (regra própria em lib/aprovacoes-acesso.cjs).
-app.use("/api/admin/aprovacoes", rotasAprovacoesPadrao());
+app.use("/api/admin/aprovacoes", require("./auth/aprovacoes-routes.cjs").rotasAprovacoesPadrao());
 app.use("/api/admin", adminRoutes);
 app.use("/api/registry", registryRoutes); // auto-registro de sistemas consumidores (X-Registry-Key)
 app.use("/api", fotoRoutes); // /api/foto/:nome — foto rápida (upload direto do Blob; People via PCP)

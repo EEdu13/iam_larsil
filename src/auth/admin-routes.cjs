@@ -13,7 +13,8 @@ const { auditar } = require("../lib/audit.cjs");
 const { resolverAcesso } = require("../lib/acesso.cjs");
 const { gerarLoginUnico } = require("../lib/login.cjs");
 const { sincronizarColaboradores } = require("../lib/sync-colaboradores.cjs");
-const { requireAdmin } = require("./middleware.cjs");
+const { requireAdmin, ADMIN_LOGINS } = require("./middleware.cjs");
+const { avaliarMudancaAprovador } = require("../lib/aprovacoes-acesso.cjs");
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -340,6 +341,8 @@ router.post("/usuarios/:id/excecao", async (req, res) => {
     const cod = String(req.body?.permissao_codigo || "");
     const tipo = String(req.body?.tipo || "").toUpperCase();
     if (!cod || !["CONCEDER", "NEGAR"].includes(tipo)) return res.status(400).json({ erro: "permissao_codigo e tipo (CONCEDER|NEGAR) obrigatórios" });
+    const aprov = avaliarMudancaAprovador({ alvoId: id, atorId: req.usuario.sub, atorLogin: req.usuario.login, codigos: [cod], tipo }, ADMIN_LOGINS);
+    if (aprov.bloqueio) return res.status(403).json({ erro: aprov.bloqueio });
     const pool = await getPool();
     await pool.request().input("uid", sql.Int, id).input("cod", sql.VarChar(80), cod)
       .input("tipo", sql.VarChar(10), tipo).input("por", sql.NVarChar(120), req.usuario.login)
@@ -348,6 +351,7 @@ router.post("/usuarios/:id/excecao", async (req, res) => {
               WHEN MATCHED THEN UPDATE SET TIPO=@tipo, CRIADO_POR=@por
               WHEN NOT MATCHED THEN INSERT (USUARIO_ID,PERMISSAO_CODIGO,TIPO,CRIADO_POR) VALUES (@uid,@cod,@tipo,@por);`);
     await auditar(pool, { usuarioId: id, acao: "EXCECAO_DEFINIDA", detalhe: { cod, tipo }, ator: req.usuario.login });
+    if (aprov.toca) await auditar(pool, { usuarioId: id, acao: aprov.acaoAuditoria, detalhe: { cod, tipo }, ator: req.usuario.login });
     res.json({ ok: true });
   } catch (e) { console.error("[excecao+]", e.message); res.status(500).json({ erro: "Falha ao definir exceção" }); }
 });
@@ -357,6 +361,8 @@ router.delete("/usuarios/:id/excecao/:codigo", async (req, res) => {
     await pool.request().input("uid", sql.Int, Number(req.params.id)).input("cod", sql.VarChar(80), req.params.codigo)
       .query(`DELETE FROM ${IAM_SCHEMA}.IAM_USUARIO_PERMISSOES WHERE USUARIO_ID=@uid AND PERMISSAO_CODIGO=@cod`);
     await auditar(pool, { usuarioId: Number(req.params.id), acao: "EXCECAO_REMOVIDA", detalhe: { cod: req.params.codigo }, ator: req.usuario.login });
+    const aprov = avaliarMudancaAprovador({ alvoId: req.params.id, atorId: req.usuario.sub, atorLogin: req.usuario.login, codigos: [req.params.codigo], tipo: "REMOVER" }, ADMIN_LOGINS);
+    if (aprov.toca) await auditar(pool, { usuarioId: Number(req.params.id), acao: aprov.acaoAuditoria, detalhe: { cod: req.params.codigo, tipo: "REMOVER" }, ator: req.usuario.login });
     res.json({ ok: true });
   } catch (e) { console.error("[excecao-]", e.message); res.status(500).json({ erro: "Falha ao remover exceção" }); }
 });
@@ -370,6 +376,8 @@ router.post("/usuarios/:id/excecoes-lote", async (req, res) => {
     const codigos = Array.isArray(req.body?.codigos) ? req.body.codigos.filter((c) => typeof c === "string") : [];
     if (!["CONCEDER", "NEGAR", "HERDAR"].includes(tipo)) return res.status(400).json({ erro: "tipo inválido (CONCEDER|NEGAR|HERDAR)" });
     if (!codigos.length) return res.status(400).json({ erro: "nenhuma tela informada" });
+    const aprov = avaliarMudancaAprovador({ alvoId: id, atorId: req.usuario.sub, atorLogin: req.usuario.login, codigos, tipo }, ADMIN_LOGINS);
+    if (aprov.bloqueio) return res.status(403).json({ erro: aprov.bloqueio });
     const pool = await getPool();
     for (const cod of codigos) {
       const rq = pool.request().input("uid", sql.Int, id).input("cod", sql.VarChar(80), cod);
@@ -384,6 +392,7 @@ router.post("/usuarios/:id/excecoes-lote", async (req, res) => {
       }
     }
     await auditar(pool, { usuarioId: id, acao: "EXCECOES_LOTE", detalhe: { tipo, qtd: codigos.length }, ator: req.usuario.login });
+    if (aprov.toca) await auditar(pool, { usuarioId: id, acao: aprov.acaoAuditoria, detalhe: { cod: "iam.aprovacoes.aprovar", tipo }, ator: req.usuario.login });
     res.json({ ok: true, aplicadas: codigos.length });
   } catch (e) { console.error("[excecoes-lote]", e.message); res.status(500).json({ erro: "Falha na ação em lote" }); }
 });

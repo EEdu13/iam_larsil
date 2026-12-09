@@ -14,6 +14,12 @@
 
 const LABEL_PADRAO = "pedido-de-alteracao";
 const REPOS_PADRAO = "EEdu13/portal-controladoria";
+// Nome do job do workflow .github/workflows/pedidos.yml do portal. Sem ele verde (e vindo do
+// GitHub Actions), o pedido não pode ser aprovado, por mais que outros checks estejam verdes.
+const CHECK_OBRIGATORIO_PADRAO = "guarda + build";
+const APP_CHECK_OBRIGATORIO = "github-actions";
+const PREFIXO_BRANCH = "pedido/";
+const DOMINIO_EMAIL_PEDIDO = "pedidos.invalid";
 const reRepo = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
 /** Lê a configuração do ambiente. Repos fora do formato dono/repo são ignorados. */
@@ -22,8 +28,13 @@ function lerConfig(env = process.env) {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => reRepo.test(s));
+  const obrigatorios = String(env.APROVACOES_CHECK_OBRIGATORIO || CHECK_OBRIGATORIO_PADRAO)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   return {
     token: String(env.GITHUB_APROVACOES_TOKEN || "").trim(),
+    checksObrigatorios: obrigatorios.length ? [...new Set(obrigatorios)] : [CHECK_OBRIGATORIO_PADRAO],
     repos: [...new Set(repos)],
     label: String(env.APROVACOES_LABEL || LABEL_PADRAO).trim() || LABEL_PADRAO,
     apiBase: String(env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, ""),
@@ -128,12 +139,21 @@ function estadoStatus(s) {
 /**
  * Junta check-runs e statuses num resumo único.
  *   geral: "verde" (tudo passou) | "vermelho" (algo falhou) | "pendente" (rodando) | "sem" (nenhum check)
- * Só "verde" libera a aprovação — "sem" também bloqueia: sem build não há garantia nenhuma.
+ *   faltando: checks OBRIGATÓRIOS (nome do job, vindo do GitHub Actions) que não estão presentes com
+ *             conclusão ok. Status externo (deploy de prévia, app instalado) com o mesmo nome não conta.
+ * Só "verde" E `faltando` vazio liberam a aprovação — "sem" também bloqueia: sem build não há garantia nenhuma.
  */
-function resumirChecks(checkRuns, statusCombinado) {
+function resumirChecks(checkRuns, statusCombinado, obrigatorios = []) {
   const itens = [];
+  const okObrigatorio = new Set();
+  const nomesObrig = new Set(obrigatorios.map((n) => String(n).toLowerCase()));
   for (const c of (checkRuns && checkRuns.check_runs) || []) {
-    itens.push({ nome: texto(c.name, 120), estado: estadoCheckRun(c), url: c.html_url || null });
+    const nome = texto(c.name, 120);
+    const estado = estadoCheckRun(c);
+    const app = (c.app && c.app.slug) || null;
+    const obrigatorio = nomesObrig.has(nome.toLowerCase()) && app === APP_CHECK_OBRIGATORIO;
+    if (obrigatorio && estado === "ok" && c.conclusion === "success") okObrigatorio.add(nome.toLowerCase());
+    itens.push({ nome, estado, url: c.html_url || null, obrigatorio });
   }
   for (const s of (statusCombinado && statusCombinado.statuses) || []) {
     itens.push({ nome: texto(s.context, 120), estado: estadoStatus(s), url: s.target_url || null });
@@ -142,7 +162,35 @@ function resumirChecks(checkRuns, statusCombinado) {
   if (itens.some((i) => i.estado === "falha")) geral = "vermelho";
   else if (itens.some((i) => i.estado === "pendente")) geral = "pendente";
   else if (itens.length) geral = "verde";
-  return { geral, itens };
+  const faltando = obrigatorios.filter((n) => !okObrigatorio.has(String(n).toLowerCase()));
+  return { geral, itens, faltando };
+}
+
+// ── Identificação do pedido (quem pediu) ────────────────────────────────────
+/** Mesma normalização do nomeBranch do MCP (mcp-controladoria/lib/telas-regras.js). */
+function loginNaBranch(login) {
+  return String(login || "x").toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/\.{2,}/g, ".")
+    .replace(/^[-.]+|[-.]+$/g, "").slice(0, 40) || "x";
+}
+
+/**
+ * Confere o solicitante do bloco contra o que o MCP grava fora do corpo do PR: o nome da branch
+ * (pedido/<login>-...) e o e-mail de autor de TODOS os commits (<login>@pedidos.invalid).
+ * Devolve a lista de divergências (vazia = consistente). Não substitui um registro do lado do
+ * servidor, mas quem só edita o corpo do PR no GitHub não consegue mais se passar por outra pessoa.
+ */
+function conferirIdentificacao({ solicitante, branch, emailsAutores }) {
+  const problemas = [];
+  const login = String(solicitante || "").toLowerCase();
+  if (!login) return problemas; // sem bloco: já bloqueado por outro motivo
+  if (!String(branch || "").startsWith(`${PREFIXO_BRANCH}${loginNaBranch(login)}-`)) {
+    problemas.push("a branch do pedido não é a do solicitante");
+  }
+  const esperado = `${login}@${DOMINIO_EMAIL_PEDIDO}`;
+  const emails = (emailsAutores || []).map((e) => String(e || "").toLowerCase());
+  if (!emails.length) problemas.push("não foi possível ler os commits do pedido");
+  else if (emails.some((e) => e !== esperado)) problemas.push("há commit de outra pessoa no pedido");
+  return problemas;
 }
 
 // ── Telas e rotas afetadas ──────────────────────────────────────────────────
@@ -232,6 +280,10 @@ function dataBrasilia(d = new Date()) {
 module.exports = {
   LABEL_PADRAO,
   REPOS_PADRAO,
+  CHECK_OBRIGATORIO_PADRAO,
+  PREFIXO_BRANCH,
+  loginNaBranch,
+  conferirIdentificacao,
   lerConfig,
   ErroGithub,
   criarClienteGithub,

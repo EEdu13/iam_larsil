@@ -2603,14 +2603,26 @@ el("loginForm").addEventListener("submit", async (e) => {
   carregando(btn);
   try {
     const d = await api("/auth/login", { method: "POST", body: JSON.stringify({ login: el("lUser").value, senha: el("lPass").value }) });
-    // entra quem administra o console OU quem aprova alterações dos portais (este só vê a aba Aprovações)
-    if (!d.usuario.admin && !d.usuario.aprovador) { erroLogin("Este login não tem acesso ao Painel ADM."); return; }
-    TOKEN = d.token; USER = d.usuario;
+    // entra quem administra o console OU quem aprova alterações dos portais (este só vê a aba Aprovações).
+    // "Aprova?" é perguntado à própria rota das aprovações, e não a um campo da resposta do login:
+    // assim não depende de quem monta essa resposta (login normal, SSO...) e vale a regra do servidor.
+    const aprovador = d.usuario.admin ? false : await perguntarSeAprova(d.token);
+    if (!d.usuario.admin && !aprovador) { erroLogin("Este login não tem acesso ao Painel ADM."); return; }
+    TOKEN = d.token; USER = Object.assign({}, d.usuario, { aprovador });
     localStorage.setItem("iam_token", TOKEN); localStorage.setItem("iam_user", JSON.stringify(USER));
     entrar();
   } catch (err) { erroLogin(err.message); }
   finally { btn.classList.remove("loading"); btn.disabled = false; }
 });
+/** true se o servidor deixa este token usar a aba Aprovações (403 = não aprova). */
+async function perguntarSeAprova(token) {
+  let r;
+  try { r = await fetch(API + "/admin/aprovacoes/acesso", { headers: { Authorization: "Bearer " + token } }); }
+  catch { throw new Error("Sem conexão com o servidor. Verifique a rede e tente de novo."); }
+  if (r.status === 401 || r.status === 403) return false;
+  if (!r.ok) throw new Error("Não foi possível conferir seu acesso agora. Tente de novo.");
+  return true;
+}
 el("btnSair").onclick = () => {
   limparSessao();
   document.body.classList.add("saindo");
@@ -4463,6 +4475,7 @@ const ACAO_ROTULO = {
   ACESSO_SOLICITADO: "Acesso solicitado", SYNC_MANUAL: "Sincronização com o RH",
   REGISTRY_SYNC: "Auto-registro de sistema", CONTATO_ALTERADO: "Contato alterado",
   APROVACAO_APROVADA: "Alteração de tela aprovada", APROVACAO_RECUSADA: "Alteração de tela recusada",
+  APROVADOR_CONCEDIDO: "Virou aprovador dos portais", APROVADOR_RETIRADO: "Deixou de aprovar os portais",
 };
 const ACAO_TOM = {
   ACESSO_SISTEMA: "ok",
@@ -4475,6 +4488,8 @@ const ACAO_TOM = {
   // contato de alguém é trocar para onde vai a chave da conta dela. Merece o olho.
   CONTATO_ALTERADO: "warn",
   APROVACAO_APROVADA: "ok", APROVACAO_RECUSADA: "no",
+  // quem aprova põe código em produção dos portais: concessão sempre com destaque
+  APROVADOR_CONCEDIDO: "warn", APROVADOR_RETIRADO: "warn",
 };
 const rotuloAcao = (a) => ACAO_ROTULO[a] || a.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 const nomePapel = (id) => (CAT.papeis.find((p) => p.ID === Number(id)) || {}).NOME || ("papel #" + id);
@@ -4510,6 +4525,8 @@ function resumoAud(r) {
         .filter(Boolean).join(" · ");
     }
     case "APROVACAO_APROVADA": return sis(d.sistema) + `<b>${esc(d.titulo)}</b> · #${esc(d.numero)}`;
+    case "APROVADOR_CONCEDIDO": case "APROVADOR_RETIRADO":
+      return `<b>${esc(d.tipo)}</b> · poder de aprovar alterações de tela dos portais (vai para produção)`;
     case "APROVACAO_RECUSADA": return sis(d.sistema) + `<b>${esc(d.titulo)}</b> · #${esc(d.numero)}${d.motivo ? " — " + esc(String(d.motivo).slice(0, 90)) : ""}`;
     default: return Object.entries(d).map(([k, v]) => `${esc(k)}: <b>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</b>`).join(" · ");
   }
@@ -5457,11 +5474,13 @@ function renderDetalheAprov() {
       <div style="min-width:0"><div class="nm">${esc(c.componente)} <span class="hint">componente compartilhado — pode aparecer em várias telas</span></div><div class="arq">${esc(c.arquivo)}</div></div></div>`).join("");
   const checks = p.situacao !== "ABERTO" ? '<div class="hint">Pedido já decidido.</div>'
     : (p.checks.itens.length ? p.checks.itens.map((c) => `<div class="apv-check"><span class="bola ${esc(c.estado)}"></span>${esc(c.nome)}
+        ${c.obrigatorio ? '<span class="chip mut" title="Sem esta verificação verde o pedido não pode ser aprovado">OBRIGATÓRIA</span>' : ""}
         ${linkSeguro(c.url) ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">ver ↗</a>` : ""}</div>`).join("")
-      : '<div class="hint">Nenhuma verificação automática rodou neste pedido. Sem build verde não é possível aprovar.</div>');
+      : '<div class="hint">Nenhuma verificação automática rodou neste pedido. Sem build verde não é possível aprovar.</div>')
+      + ((p.checks.faltando || []).length ? `<div class="hint" style="margin-top:8px">Falta a verificação obrigatória: ${p.checks.faltando.map((n) => `<b>${esc(n)}</b>`).join(", ")}.</div>` : "");
   const alerta = an.alerta.length ? `<div class="apv-alerta" role="alert">${ICO_AVISO}<div>
       <b class="t">Atenção: este pedido mexe fora das telas</b>
-      Pedidos de alteração deveriam tocar só em <code>src/pages/</code> e <code>src/components/</code>. Estes arquivos ficam fora — revise com cuidado redobrado (servidor, configuração, dependências ou automações):
+      Pedidos de alteração só podem tocar em <code>src/pages/</code> e <code>src/components/</code>. Estes arquivos ficam fora (servidor, configuração, dependências ou automações), por isso o pedido não pode ser aprovado por aqui:
       <ul>${an.alerta.map((a) => `<li><code>${esc(a.arquivo)}</code> · ${esc(ROT_ST_ARQ[a.status] || a.status)}</li>`).join("")}</ul></div></div>` : "";
   const bloq = p.situacao === "ABERTO" && bloqueios.length ? `<div class="apv-alerta atencao">${ICO_AVISO}<div>
       <b class="t">Ainda não dá para aprovar</b><ul>${bloqueios.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div></div>` : "";
