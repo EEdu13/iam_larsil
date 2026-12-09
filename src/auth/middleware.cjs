@@ -30,11 +30,11 @@ function requireAuth(req, res, next) {
 async function buscarAcessoConsole(usuarioId) {
   const pool = await getPool();
   const r = await pool.request().input("id", sql.Int, usuarioId)
-    .query(`SELECT LOGIN, ATIVO FROM ${IAM_SCHEMA}.IAM_USUARIOS WHERE ID = @id`);
+    .query(`SELECT LOGIN, NOME, ATIVO FROM ${IAM_SCHEMA}.IAM_USUARIOS WHERE ID = @id`);
   const u = r.recordset[0];
   if (!u) return null;
   const acesso = await resolverAcesso(pool, usuarioId);
-  return { login: u.LOGIN, ativo: u.ATIVO, papeis: acesso.papeis, permissoes: acesso.permissoes };
+  return { login: u.LOGIN, nome: u.NOME, ativo: u.ATIVO, papeis: acesso.papeis, permissoes: acesso.permissoes };
 }
 
 const conferirConsole = criarConferenciaConsole(buscarAcessoConsole, ADMIN_LOGINS);
@@ -56,4 +56,4 @@ function requireAdmin(req, res, next) {
   });
 }
 
-module.exports = { requireAuth, requireAdmin, ADMIN_LOGINS };
+module.exports = { requireAuth, requireAdmin, ADMIN_LOGINS, buscarAcessoConsole };

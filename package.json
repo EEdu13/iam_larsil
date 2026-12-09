@@ -11,7 +11,8 @@
     "import:colaboradores:dry": "node scripts/import-colaboradores.cjs --dry-run",
     "sql": "node scripts/run-sql.cjs",
     "set-senha": "node scripts/set-senha.cjs",
-    "test:login": "node scripts/test-login.cjs"
+    "test:login": "node scripts/test-login.cjs",
+    "test:aprovacoes": "node scripts/test-aprovacoes.cjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

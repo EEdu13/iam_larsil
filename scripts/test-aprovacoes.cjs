@@ -1,0 +1,307 @@
+// Teste da aba Aprovações com o GitHub FALSO (servidor local) e sem banco.
+// Roda: node scripts/test-aprovacoes.cjs   (portas 3941 e 3942; nada sai da máquina)
+//
+// Cobre: listar (abertos/histórico), detalhe (telas/rotas, alerta fora de pages/components),
+// aprovar (merge squash + comentário + auditoria), recusar (motivo obrigatório), bloqueio de
+// autoaprovação, de checks vermelhos e de sha desatualizado, repo fora da lista, quem não é
+// aprovador, e a aba sem token configurado.
+
+const http = require("node:http");
+const assert = require("node:assert/strict");
+const express = require("express");
+const { assinar } = require("../src/lib/jwt.cjs");
+const { requireAuth } = require("../src/auth/middleware.cjs");
+const { criarRotasAprovacoes } = require("../src/auth/aprovacoes-routes.cjs");
+const { lerPedido, extrairRotas, analisarArquivos, resumirChecks } = require("../src/lib/aprovacoes.cjs");
+const { podeAprovar } = require("../src/lib/aprovacoes-acesso.cjs");
+
+const PORTA_GH = 3941;
+const PORTA_APP = 3942;
+const TOKEN_GH = "token-de-teste-nao-real-123";
+const REPO = "EEdu13/portal-controladoria";
+
+// ── unitários ────────────────────────────────────────────────────────────────
+function unitarios() {
+  const p = lerPedido('Texto livre\n<!-- pedido {"solicitante":"Mayara.Silva","nome":"MAYARA TALITA","motivo":"coluna nova","sistema":"controladoria"} -->');
+  assert.equal(p.pedido.solicitante, "mayara.silva");
+  assert.equal(p.pedido.sistema, "CONTROLADORIA");
+  assert.equal(p.descricao, "Texto livre");
+  assert.equal(lerPedido("sem bloco").pedido, null);
+  assert.equal(lerPedido("<!-- pedido {quebrado -->").pedido, null);
+  assert.equal(lerPedido('<!-- pedido {"nome":"x"} -->').pedido, null, "sem solicitante não identifica");
+
+  const app = `import Fornecedores from "./pages/Fornecedores";
+const Agenda = lazy(() => import("./pages/Agenda"));
+<Routes><Route path="/fornecedores" element={<Fornecedores />} />
+<Route element={<Agenda />} path="/agenda" /><Route path="*" element={<Navigate to="/" />} /></Routes>
+<Routes><Route path="/fornecedores" element={<Fornecedores />} /></Routes>`;
+  const mapa = extrairRotas(app);
+  assert.deepEqual(mapa["pages/Fornecedores"], ["/fornecedores"]);
+  assert.deepEqual(mapa["pages/Agenda"], ["/agenda"]);
+
+  const an = analisarArquivos([
+    { arquivo: "src/pages/Fornecedores.tsx", status: "modified" },
+    { arquivo: "src/pages/NovaTela.tsx", status: "added" },
+    { arquivo: "src/components/Tabela.tsx", status: "modified" },
+    { arquivo: "server/index.js", status: "modified" },
+  ], mapa);
+  assert.deepEqual(an.telas[0].rotas, ["/fornecedores"]);
+  assert.equal(an.telas[1].deduzida, true);
+  assert.deepEqual(an.telas[1].rotas, ["/nova-tela"]);
+  assert.equal(an.componentes.length, 1);
+  assert.deepEqual(an.alerta.map((a) => a.arquivo), ["server/index.js"]);
+
+  assert.equal(resumirChecks({ check_runs: [{ name: "build", status: "completed", conclusion: "success" }] }, { statuses: [] }).geral, "verde");
+  assert.equal(resumirChecks({ check_runs: [{ name: "build", status: "completed", conclusion: "failure" }] }, null).geral, "vermelho");
+  assert.equal(resumirChecks({ check_runs: [{ name: "build", status: "in_progress" }] }, null).geral, "pendente");
+  assert.equal(resumirChecks({ check_runs: [] }, { statuses: [] }).geral, "sem");
+
+  const adm = new Set(["eduardo.ferreira"]);
+  assert.equal(podeAprovar({ login: "eduardo.ferreira", ativo: true, permissoes: [] }, adm), true);
+  assert.equal(podeAprovar({ login: "x", ativo: true, permissoes: ["iam.aprovacoes.aprovar"] }, adm), true);
+  assert.equal(podeAprovar({ login: "x", ativo: false, permissoes: ["iam.aprovacoes.aprovar"] }, adm), false);
+  assert.equal(podeAprovar({ login: "x", ativo: true, permissoes: ["iam.usuarios.gerenciar"] }, adm), false);
+  console.log("  ok  unitários (pedido, rotas, análise, checks, permissão)");
+}
+
+// ── GitHub falso ─────────────────────────────────────────────────────────────
+const APP_TSX = `import Fornecedores from "./pages/Fornecedores";
+import Painel from "./pages/Painel";
+const Agenda = lazy(() => import("./pages/Agenda"));
+export default function App(){return(<Routes>
+  <Route path="/" element={<Painel />} />
+  <Route path="/fornecedores" element={<Fornecedores />} />
+  <Route path="/agenda" element={<Agenda />} />
+</Routes>)}`;
+
+const bloco = (login, nome, motivo) => `Pedido via Claude.\n<!-- pedido {"solicitante":"${login}","nome":"${nome}","motivo":"${motivo}","sistema":"CONTROLADORIA"} -->`;
+const LABEL = [{ name: "pedido-de-alteracao" }];
+function pr(n, { body, sha, labels = LABEL, state = "open", merged_at = null, titulo }) {
+  return {
+    number: n, title: titulo || `Pedido ${n}`, body, state, merged_at, closed_at: state === "closed" ? "2026-12-08T12:00:00Z" : null,
+    html_url: `https://github.com/${REPO}/pull/${n}`, head: { sha }, base: { ref: "main" }, draft: false, user: { login: "bot-mcp" },
+    labels, created_at: `2026-12-0${n % 9 || 1}T10:00:00Z`, updated_at: "2026-12-09T10:00:00Z", mergeable: true, additions: 7, deletions: 2,
+  };
+}
+const PRS = {
+  11: pr(11, { body: bloco("mayara.silva", "MAYARA TALITA DA SILVA", "Adicionar coluna de vencimento"), sha: "sha11", titulo: "Coluna de vencimento em Fornecedores" }),
+  12: pr(12, { body: bloco("joao.torres", "JOAO PAULO GOMES TORRES", "Filtro novo"), sha: "sha12" }),
+  13: pr(13, { body: bloco("eduardo.ferreira", "EDUARDO FERREIRA DA SILVA", "Teste do próprio"), sha: "sha13" }),
+  14: pr(14, { body: "PR comum, sem label", sha: "sha14", labels: [] }),
+  15: pr(15, { body: "Sem bloco de pedido", sha: "sha15" }),
+  9: pr(9, { body: bloco("mayara.silva", "MAYARA", "antigo"), sha: "sha9", state: "closed", merged_at: "2026-12-07T15:00:00Z" }),
+  8: pr(8, { body: bloco("joao.torres", "JOAO", "antigo"), sha: "sha8", state: "closed" }),
+};
+const ARQUIVOS = {
+  11: [
+    { filename: "src/pages/Fornecedores.tsx", status: "modified", additions: 5, deletions: 1, patch: "@@ -10,3 +10,7 @@ export default\n const a = 1;\n-const b = 2;\n+const b = 3;\n+const c = <b>4</b>;\n linha" },
+    { filename: "src/components/Tabela.tsx", status: "modified", additions: 2, deletions: 1, patch: "@@ -1,2 +1,3 @@\n-x\n+y\n+z\n w" },
+  ],
+  12: [{ filename: "src/pages/Agenda.tsx", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" }],
+  13: [
+    { filename: "src/pages/Painel.tsx", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" },
+    { filename: "server/index.js", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" },
+  ],
+  15: [{ filename: "src/pages/Fornecedores.tsx", status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n a\n+b" }],
+};
+const CHECKS = {
+  sha11: [{ name: "build", status: "completed", conclusion: "success" }, { name: "guarda", status: "completed", conclusion: "success" }],
+  sha12: [{ name: "build", status: "completed", conclusion: "failure" }],
+  sha13: [{ name: "build", status: "completed", conclusion: "success" }],
+  sha15: [{ name: "build", status: "completed", conclusion: "success" }],
+};
+const chamadas = [];
+
+function ghFalso() {
+  return http.createServer((req, res) => {
+    let corpo = "";
+    req.on("data", (c) => { corpo += c; });
+    req.on("end", () => {
+      const json = (st, d) => { res.writeHead(st, { "Content-Type": "application/json" }); res.end(JSON.stringify(d)); };
+      if (req.headers.authorization !== `Bearer ${TOKEN_GH}`) return json(401, { message: "Bad credentials" });
+      const url = new URL(req.url, "http://x");
+      const c = url.pathname;
+      const b = corpo ? JSON.parse(corpo) : null;
+      chamadas.push({ metodo: req.method, caminho: c, corpo: b });
+      const base = `/repos/${REPO}`;
+      let m;
+      if (req.method === "GET" && c === `${base}/pulls`) {
+        const st = url.searchParams.get("state");
+        return json(200, Object.values(PRS).filter((p) => p.state === st));
+      }
+      if ((m = c.match(new RegExp(`^${base}/pulls/(\\d+)$`)))) {
+        const p = PRS[m[1]]; if (!p) return json(404, {});
+        if (req.method === "GET") return json(200, p);
+        if (req.method === "PATCH") { p.state = b.state; p.closed_at = new Date().toISOString(); return json(200, p); }
+      }
+      if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/pulls/(\\d+)/files$`)))) return json(200, ARQUIVOS[m[1]] || []);
+      if (req.method === "PUT" && (m = c.match(new RegExp(`^${base}/pulls/(\\d+)/merge$`)))) {
+        const p = PRS[m[1]];
+        if (b.sha !== p.head.sha) return json(409, { message: "Head branch was modified" });
+        p.state = "closed"; p.merged_at = new Date().toISOString();
+        return json(200, { merged: true });
+      }
+      if (req.method === "POST" && (m = c.match(new RegExp(`^${base}/issues/(\\d+)/comments$`)))) return json(201, { id: 1 });
+      if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/commits/(\\w+)/check-runs$`)))) return json(200, { check_runs: CHECKS[m[1]] || [] });
+      if (req.method === "GET" && (m = c.match(new RegExp(`^${base}/commits/(\\w+)/status$`)))) return json(200, { statuses: [] });
+      if (req.method === "GET" && c === `${base}/contents/src/App.tsx`) return json(200, { encoding: "base64", content: Buffer.from(APP_TSX).toString("base64") });
+      json(404, { message: "Not Found" });
+    });
+  });
+}
+
+// ── app de teste (sem banco) ─────────────────────────────────────────────────
+const USUARIOS = {
+  465: { ok: true, login: "eduardo.ferreira", nome: "EDUARDO FERREIRA DA SILVA" },
+  373: { ok: true, login: "reginaldo.silva", nome: "REGINALDO DA SILVA" },
+  327: { ok: false, login: "mayara.silva", nome: "MAYARA TALITA DA SILVA" },
+};
+const auditoria = [];
+function montarApp(config) {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/admin/aprovacoes", criarRotasAprovacoes({
+    requireAuth,
+    conferir: async (id) => USUARIOS[id] || { ok: false, login: "", nome: "" },
+    registrar: async (ev) => { auditoria.push(ev); },
+    decisoes: async () => auditoria.slice().reverse().map((ev) => ({ repo: ev.detalhe.repo, numero: ev.detalhe.numero, ator: ev.ator, nome: ev.detalhe.nomeAprovador, quando: "2026-12-09T13:00:00Z", motivo: ev.detalhe.motivo || null })),
+    config,
+  }));
+  return app;
+}
+
+const tokenDe = (id) => assinar({ sub: id, login: USUARIOS[id].login, nome: USUARIOS[id].nome });
+async function chamar(porta, metodo, caminho, id, corpo) {
+  const r = await fetch(`http://127.0.0.1:${porta}/api/admin/aprovacoes${caminho}`, {
+    method: metodo,
+    headers: { "Content-Type": "application/json", ...(id ? { Authorization: "Bearer " + tokenDe(id) } : {}) },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  const texto = await r.text();
+  assert.ok(!texto.includes(TOKEN_GH), "o token do GitHub nunca pode aparecer na resposta");
+  return { status: r.status, dados: JSON.parse(texto || "{}") };
+}
+
+async function main() {
+  console.log("── test-aprovacoes ──");
+  unitarios();
+
+  const gh = ghFalso();
+  await new Promise((r) => gh.listen(PORTA_GH, "127.0.0.1", r));
+  const config = { token: TOKEN_GH, repos: [REPO], label: "pedido-de-alteracao", apiBase: `http://127.0.0.1:${PORTA_GH}` };
+  const srv = montarApp(config).listen(PORTA_APP, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const A = (m, c, id, b) => chamar(PORTA_APP, m, c, id, b);
+  const ok = (msg) => console.log("  ok  " + msg);
+
+  try {
+    let r = await A("GET", "/acesso", null);
+    assert.equal(r.status, 401); ok("sem token de sessão → 401");
+    r = await A("GET", "/acesso", 327);
+    assert.equal(r.status, 403); ok("quem não é aprovador → 403");
+    r = await A("GET", "/acesso", 465);
+    assert.equal(r.status, 200); assert.equal(r.dados.configurado, true); ok("aprovador → /acesso configurado");
+
+    r = await A("GET", "/pedidos?situacao=abertos", 465);
+    assert.equal(r.status, 200);
+    const nums = r.dados.pedidos.map((p) => p.numero).sort();
+    assert.deepEqual(nums, [11, 12, 13, 15], "PR sem a label fica de fora");
+    const porNum = Object.fromEntries(r.dados.pedidos.map((p) => [p.numero, p]));
+    assert.equal(porNum[11].checks.geral, "verde");
+    assert.equal(porNum[12].checks.geral, "vermelho");
+    assert.equal(porNum[11].solicitante, "mayara.silva");
+    assert.equal(porNum[15].identificado, false);
+    ok("listar abertos: só com label, solicitante e checks");
+
+    r = await A("GET", `/pedidos/${REPO}/11`, 465);
+    assert.equal(r.status, 200);
+    assert.equal(r.dados.podeAprovar, true);
+    assert.deepEqual(r.dados.analise.telas[0].rotas, ["/fornecedores"]);
+    assert.equal(r.dados.analise.telas[0].deduzida, false);
+    assert.equal(r.dados.analise.componentes[0].componente, "Tabela");
+    assert.equal(r.dados.analise.alerta.length, 0);
+    assert.ok(r.dados.arquivos[0].patch.includes("+const b = 3;"));
+    ok("detalhe: diff, tela Fornecedores → /fornecedores (lida do App.tsx), componente, sem alerta");
+
+    r = await A("GET", `/pedidos/${REPO}/13`, 465);
+    assert.equal(r.dados.podeAprovar, false);
+    assert.ok(r.dados.bloqueios.some((b) => /Você é quem pediu/.test(b)));
+    assert.deepEqual(r.dados.analise.alerta.map((a) => a.arquivo), ["server/index.js"]);
+    ok("detalhe: alerta de arquivo fora de pages/components + bloqueio de autoaprovação");
+
+    const antes = chamadas.filter((c) => c.metodo === "PUT").length;
+    r = await A("POST", `/pedidos/${REPO}/12/aprovar`, 465, { sha: "sha12" });
+    assert.equal(r.status, 409); assert.match(r.dados.erro, /falhou/);
+    ok("aprovar com checks vermelhos → 409");
+    r = await A("POST", `/pedidos/${REPO}/13/aprovar`, 465, { sha: "sha13" });
+    assert.equal(r.status, 409); assert.match(r.dados.erro, /Você é quem pediu/);
+    ok("autoaprovação → 409");
+    r = await A("POST", `/pedidos/${REPO}/15/aprovar`, 465, { sha: "sha15" });
+    assert.equal(r.status, 409); assert.match(r.dados.erro, /não diz quem pediu/);
+    ok("pedido sem identificação → 409");
+    r = await A("POST", `/pedidos/${REPO}/11/aprovar`, 465, { sha: "sha-velho" });
+    assert.equal(r.status, 409); assert.match(r.dados.erro, /mudanças/);
+    ok("sha diferente do revisado → 409");
+    r = await A("POST", `/pedidos/${REPO}/11/aprovar`, 327, { sha: "sha11" });
+    assert.equal(r.status, 403);
+    ok("não aprovador tentando aprovar → 403");
+    assert.equal(chamadas.filter((c) => c.metodo === "PUT").length, antes, "nenhum merge nos casos bloqueados");
+    r = await A("POST", `/pedidos/other/repo/11/aprovar`, 465, { sha: "sha11" });
+    assert.equal(r.status, 400); ok("repositório fora da lista → 400");
+
+    r = await A("POST", `/pedidos/${REPO}/11/aprovar`, 465, { sha: "sha11" });
+    assert.equal(r.status, 200); assert.equal(r.dados.situacao, "APROVADO"); assert.deepEqual(r.dados.avisos, []);
+    const merge = chamadas.find((c) => c.metodo === "PUT" && c.caminho.endsWith("/pulls/11/merge"));
+    assert.equal(merge.corpo.merge_method, "squash"); assert.equal(merge.corpo.sha, "sha11");
+    const com = chamadas.filter((c) => c.metodo === "POST" && c.caminho.endsWith("/issues/11/comments")).pop();
+    assert.match(com.corpo.body, /^\*\*Aprovado\*\* por EDUARDO FERREIRA DA SILVA em \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/);
+    assert.equal(auditoria.at(-1).acao, "APROVACAO_APROVADA");
+    assert.equal(auditoria.at(-1).ator, "eduardo.ferreira");
+    assert.equal(auditoria.at(-1).solicitante, "mayara.silva");
+    ok("aprovar: merge squash com sha + comentário 'Aprovado por' + auditoria APROVACAO_APROVADA");
+    r = await A("POST", `/pedidos/${REPO}/11/aprovar`, 465, { sha: "sha11" });
+    assert.equal(r.status, 409); ok("aprovar de novo o mesmo → 409 (já decidido)");
+
+    r = await A("POST", `/pedidos/${REPO}/12/recusar`, 373, { motivo: "  " });
+    assert.equal(r.status, 400); ok("recusar sem motivo → 400");
+    r = await A("POST", `/pedidos/${REPO}/12/recusar`, 373, { motivo: "Build quebrado, refazer o filtro." });
+    assert.equal(r.status, 200); assert.equal(r.dados.situacao, "RECUSADO");
+    const com12 = chamadas.filter((c) => c.metodo === "POST" && c.caminho.endsWith("/issues/12/comments")).pop();
+    assert.match(com12.corpo.body, /\*\*Recusado\*\* por REGINALDO DA SILVA/);
+    assert.match(com12.corpo.body, /Build quebrado, refazer o filtro\./);
+    const fechou = chamadas.find((c) => c.metodo === "PATCH" && c.caminho.endsWith("/pulls/12"));
+    assert.equal(fechou.corpo.state, "closed");
+    assert.equal(auditoria.at(-1).acao, "APROVACAO_RECUSADA");
+    assert.equal(auditoria.at(-1).detalhe.motivo, "Build quebrado, refazer o filtro.");
+    ok("recusar: comentário com motivo + PR fechado + auditoria APROVACAO_RECUSADA");
+
+    r = await A("GET", "/pedidos?situacao=historico", 465);
+    const hist = Object.fromEntries(r.dados.pedidos.map((p) => [p.numero, p]));
+    assert.equal(hist[11].situacao, "APROVADO"); assert.equal(hist[11].decisao.por, "eduardo.ferreira"); assert.equal(hist[11].decisao.peloPainel, true);
+    assert.equal(hist[12].situacao, "RECUSADO"); assert.equal(hist[12].decisao.motivo, "Build quebrado, refazer o filtro.");
+    assert.equal(hist[9].situacao, "APROVADO"); assert.equal(hist[9].decisao.peloPainel, false);
+    assert.equal(hist[8].situacao, "RECUSADO");
+    ok("histórico: aprovados/recusados com quem decidiu (auditoria) e os decididos direto no GitHub");
+
+    // ── sem token configurado ──
+    const srv2 = montarApp({ token: "", repos: [REPO], label: "pedido-de-alteracao", apiBase: config.apiBase }).listen(PORTA_APP + 1, "127.0.0.1");
+    await new Promise((res2) => srv2.once("listening", res2));
+    try {
+      let r2 = await chamar(PORTA_APP + 1, "GET", "/acesso", 465);
+      assert.equal(r2.status, 200); assert.equal(r2.dados.configurado, false);
+      r2 = await chamar(PORTA_APP + 1, "GET", "/pedidos?situacao=abertos", 465);
+      assert.equal(r2.status, 503); assert.equal(r2.dados.configuracao, true);
+      ok("sem GITHUB_APROVACOES_TOKEN: /acesso diz configurado:false e as rotas respondem 503 explicando");
+    } finally { srv2.close(); }
+
+    console.log("\nTODOS OS TESTES PASSARAM");
+  } finally {
+    srv.close();
+    gh.close();
+  }
+}
+
+if (require.main === module) main().catch((e) => { console.error("\nFALHOU:", e.message); process.exit(1); });
+
+// usado pela prévia visual local (GitHub falso + app sem banco)
+module.exports = { ghFalso, montarApp, TOKEN_GH, REPO };
