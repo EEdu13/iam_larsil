@@ -4,8 +4,10 @@
 //   POST /api/auth/login          { login, senha }  -> { token, usuario, senha_provisoria }
 //   POST /api/auth/trocar-senha    (auth)  { senhaAtual, novaSenha }
 //   GET  /api/auth/me              (auth)  -> dados do token
+//   POST /api/auth/renovar         (auth)  -> { token } novo, sem senha (sessões longas: conectores MCP)
 // ════════════════════════════════════════════════════════════════════════════
 
+const crypto = require("node:crypto");
 const express = require("express");
 const { sql, getPool, IAM_SCHEMA } = require("../lib/db.cjs");
 const { hashSenha, verificarSenha } = require("../lib/hash.cjs");
@@ -34,9 +36,16 @@ async function payloadDe(pool, u) {
   };
 }
 
+// Renovação (07/12/2026, conectores MCP que rodam robôs): o token leva a data do LOGIN de verdade (ini) e uma
+// marca da senha (sv). Só o login que pede { renovavel: true } (o dos conectores MCP) ganha ren:1; token de navegador
+// continua valendo só 7 dias. Renovar não pede senha, mas só vale até RENOVAR_MAX_DIAS depois do login, com a conta
+// ativa e a MESMA senha (trocou a senha → todas as sessões param de renovar). Token sem ren/ini/sv não renova.
+const RENOVAR_MAX_DIAS = (() => { const n = Number(process.env.RENOVAR_MAX_DIAS); return Number.isFinite(n) && n > 0 && n <= 365 ? n : 90; })();
+const marcaSenha = (hash) => crypto.createHash("sha256").update(String(hash || "")).digest("hex").slice(0, 12);
+
 router.post("/login", async (req, res) => {
   try {
-    const { login, senha } = req.body || {};
+    const { login, senha, renovavel } = req.body || {};
     if (!login || !senha) return res.status(400).json({ erro: "Informe login e senha" });
 
     const pool = await getPool();
@@ -61,7 +70,7 @@ router.post("/login", async (req, res) => {
     // derrubava a sessão). A lista completa continua no CORPO do login (abaixo) e no /api/auth/resolve,
     // que é de onde os consumidores leem — o token do cookie fica pequeno. Não-globais seguem iguais.
     const tokenPayload = payload.global ? { ...payload, permissoes: [] } : payload;
-    const token = assinar(tokenPayload);
+    const token = assinar(renovavel === true ? { ...tokenPayload, ren: 1, ini: Math.floor(Date.now() / 1000), sv: marcaSenha(u.SENHA_HASH) } : tokenPayload);
     await auditar(pool, { usuarioId: u.ID, acao: "LOGIN_OK", ator: u.LOGIN });
 
     res.json({
@@ -133,6 +142,37 @@ router.post("/onboarding", requireAuth, async (req, res) => {
   } catch (e) {
     console.error("[onboarding]", e.message);
     res.status(500).json({ erro: "Falha no onboarding" });
+  }
+});
+
+router.post("/renovar", requireAuth, async (req, res) => {
+  try {
+    const t = req.usuario || {};
+    const ini = Number(t.ini);
+    if (t.ren !== 1 || !Number.isInteger(ini) || typeof t.sv !== "string") {
+      return res.status(401).json({ erro: "Esta sessão não pode ser renovada. Faça login de novo.", motivo: "SEM_RENOVACAO" });
+    }
+    if (Date.now() / 1000 - ini > RENOVAR_MAX_DIAS * 86400) {
+      return res.status(401).json({ erro: `Sessão aberta há mais de ${RENOVAR_MAX_DIAS} dias. Faça login de novo.`, motivo: "RELOGAR" });
+    }
+    const pool = await getPool();
+    const r = await pool.request().input("id", sql.Int, Number(t.sub))
+      .query(`SELECT TOP 1 * FROM ${IAM_SCHEMA}.IAM_USUARIOS WHERE ID = @id`);
+    const u = r.recordset[0];
+    if (!u || u.ATIVO === false) {
+      return res.status(403).json({ erro: "Sua conta está desativada. Entre em contato com a TI da empresa.", motivo: "INATIVO" });
+    }
+    if (u.SENHA_PROVISORIA || !u.SENHA_HASH || marcaSenha(u.SENHA_HASH) !== t.sv) {
+      return res.status(401).json({ erro: "A senha mudou desde o login. Faça login de novo.", motivo: "RELOGAR" });
+    }
+    const payload = await payloadDe(pool, u);
+    const tokenPayload = payload.global ? { ...payload, permissoes: [] } : payload;
+    const token = assinar({ ...tokenPayload, ren: 1, ini, sv: t.sv });
+    await auditar(pool, { usuarioId: u.ID, acao: "TOKEN_RENOVADO", ator: u.LOGIN });
+    res.json({ token });
+  } catch (e) {
+    console.error("[renovar]", e.message);
+    res.status(500).json({ erro: "Falha ao renovar a sessão" });
   }
 });
 
