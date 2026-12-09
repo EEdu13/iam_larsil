@@ -245,6 +245,106 @@ segurança e a melhoria por CPF: ver **UNICO-PEOPLE-FOTOS.md** (§7).
 - [ ] Escopo aplicado pelo helper único (seção 3), lendo do token — nunca da query
 - [ ] Sistema + telas auto-registrados via `POST /api/registry/sync` (seção 5)
 - [ ] Trata `senha_provisoria` (onboarding) e o `403 INATIVO` (mensagem "procure a TI")
+- [ ] (Opcional) Login único pela Intranet: receptor `/sso` + `POST /api/sso` + env `SSO_SEGREDO` (seção 7)
+
+---
+
+## 7. Login único (SSO) — entrar no seu portal já logado pela Intranet
+
+A pessoa faz login **uma vez** (na Intranet, com o `POST /api/auth/login`) e abre os portais sem
+digitar senha de novo. Não existe cookie compartilhado entre `*.up.railway.app` (é *public suffix*),
+então o SSO é por **código de uso único** trocado **servidor-a-servidor**:
+
+```
+Intranet (logada)                IAM                                  Seu portal
+  │ POST /api/sso/codigo ───────▶ confere conta+acesso, gera código
+  │ ◀── { url: ".../sso?codigo=…" }
+  │ abre a url ─────────────────────────────────────────────────────▶ tela /sso?codigo=…
+  │                                                                    │ POST /api/sso {codigo}  (seu servidor)
+  │                               POST /api/sso/trocar ◀──────────────┘ header X-SSO-Segredo
+  │                               ── { token, usuario, … } ──────────▶ cria a sessão normal
+```
+
+### 7.1 Rotas do IAM
+
+| Rota | Quem chama | Corpo | Resposta |
+|---|---|---|---|
+| `GET /api/sso/meus-sistemas` | Intranet (Bearer do usuário) | — | `{ sistemas: [{ codigo, nome, url, sso }] }` |
+| `POST /api/sso/codigo` | Intranet (Bearer do usuário) | `{ sistema }` | `{ url: "<url do sistema>/sso?codigo=<código>" }` |
+| `POST /api/sso/trocar` | **servidor** do portal (header `X-SSO-Segredo`) | `{ codigo, sistema }` | **mesmo corpo do `POST /api/auth/login`** |
+
+- `meus-sistemas` lista só sistemas **ativos**, com **URL utilizável** e aos quais a pessoa **tem acesso**.
+  `sso: true` = o login único está ligado para aquele sistema (tem segredo); `false` = abra a `url` direto
+  (a pessoa faz o login normal lá — ex.: Portal Frotas).
+- **Regra de acesso** (a mesma que os consumidores aplicam ao token / ao `/api/auth/resolve`):
+  `global` entra em todos; sistema que tem a permissão `<codigo>.acesso` cadastrada exige essa permissão
+  efetiva (papel ou CONCEDER, sem NEGAR); sistema sem `<codigo>.acesso` (ex.: PCP, só `pcp.tela:*`) exige
+  alguma permissão `<codigo>.*`.
+- **URL**: vem de `IAM_SISTEMAS.URL_BASE`; a env `SSO_URL_<CODIGO>` no IAM tem prioridade (dev local ou
+  quando o cadastro está errado). Em produção só vale `https` e nunca `localhost`. Pode ter caminho:
+  `https://…/financeiro` → o receptor fica em `/financeiro/sso`.
+- **Código**: 32 bytes aleatórios (base64url), vale **60 s**, **uso único** (apagado na troca, dê certo ou
+  não), amarrado ao sistema (código de FACILITIES não abre CONTROLADORIA). O IAM guarda só o SHA-256, em
+  memória.
+- Na troca o IAM confere **de novo** conta ativa + acesso + sistema ativo. Audita `SSO_CODIGO`,
+  `SSO_TROCA` e `SSO_TROCA_NEGADA` em `IAM_AUDITORIA`.
+- Limites: 20 códigos/min por pessoa; 60 listas/min por pessoa; 10 segredos errados/min por sistema → 429.
+
+**Erros**
+
+| Status | `motivo` | Quando |
+|---|---|---|
+| 400 | — | `sistema` ausente ou com caracteres inválidos |
+| 401 | — / `CODIGO_INVALIDO` | segredo errado · código vencido, já usado, de outro sistema ou mal formado |
+| 403 | `INATIVO` / `SEM_ACESSO` | conta desativada · pessoa sem acesso ao sistema |
+| 404 | `SISTEMA_INDISPONIVEL` | sistema inexistente, desativado ou sem URL utilizável |
+| 429 | — | estourou o limite do minuto |
+| 503 | `SSO_DESLIGADO` | o IAM não tem `SSO_SEGREDO_<SISTEMA>` (ou tem menos de 32 caracteres) |
+
+### 7.2 Passo a passo para ligar o SSO num portal novo
+
+1. **Gerar o segredo** (TI, uma vez por sistema) — 32+ caracteres aleatórios, ex.:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+   Nunca vai pro git nem pro log.
+2. **No IAM (Railway, serviço do painelgestor)**: env `SSO_SEGREDO_<CODIGO>` com esse valor
+   (ex.: `SSO_SEGREDO_FACILITIES`). Sem ela o SSO daquele sistema fica **desligado** (503) — seguro.
+   Confira se `IAM_SISTEMAS.URL_BASE` do sistema é a URL de produção (ou use `SSO_URL_<CODIGO>`).
+3. **No portal (Railway)**: env `SSO_SEGREDO` com o **mesmo** valor (junto do `IAM_URL` que ele já usa).
+4. **Servidor do portal** — rota `POST /api/sso`:
+   ```js
+   app.post("/api/sso", async (req, res) => {
+     const segredo = process.env.SSO_SEGREDO;
+     if (!segredo) return res.status(503).json({ erro: "Login único desligado." }); // desligado = seguro
+     const codigo = String(req.body?.codigo || "");
+     if (!/^[A-Za-z0-9_-]{43}$/.test(codigo)) return res.status(400).json({ erro: "Código inválido." });
+     const r = await fetch(`${process.env.IAM_URL}/api/sso/trocar`, {
+       method: "POST",
+       headers: { "Content-Type": "application/json", "X-SSO-Segredo": segredo },
+       body: JSON.stringify({ codigo, sistema: "FACILITIES" }),      // o CÓDIGO do seu sistema
+     });
+     const corpo = await r.json().catch(() => ({}));
+     if (!r.ok) return res.status(r.status === 503 ? 503 : 401).json({ erro: corpo.erro || "Não foi possível entrar." });
+     // `corpo` tem o MESMO formato do POST /api/auth/login → crie a sessão exatamente como no
+     // login normal do seu portal (mesmo cookie/armazenamento, mesmas checagens de permissão,
+     // mesmo tratamento de senha_provisoria). Registre o acesso (seção 1.5) como no login.
+     return criarSessaoComoNoLogin(res, corpo);
+   });
+   ```
+   **Nunca** logue o código, o segredo ou o token. Não aceite `sistema` vindo do cliente: é fixo no servidor.
+5. **Front do portal** — tela `/sso` (dentro do caminho base do portal, ex. `/financeiro/sso`):
+   ```js
+   const codigo = new URLSearchParams(location.search).get("codigo");
+   history.replaceState(null, "", location.pathname);          // tira o código da URL na hora
+   const r = await fetch("/api/sso", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify({ codigo }) });
+   if (r.ok) { /* sessão criada como no login normal */ location.replace("/"); }
+   else      { /* mostra a tela de login normal com um aviso curto: "Não foi possível entrar pela Intranet. Faça login." */ }
+   ```
+6. **Teste**: logado na Intranet, clique no cartão do portal → deve abrir já logado. Reabrir a mesma URL
+   (código já usado) deve cair na tela de login com o aviso.
+
+> O código é de uso único e vive 60 s, então ele aparecer no histórico do navegador por um instante não
+> abre sessão para mais ninguém. O token só trafega entre servidores e na resposta do seu próprio `/api/sso`.
 
 ---
 

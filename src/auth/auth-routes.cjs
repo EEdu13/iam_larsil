@@ -14,27 +14,10 @@ const { hashSenha, verificarSenha } = require("../lib/hash.cjs");
 const { assinar } = require("../lib/jwt.cjs");
 const { auditar } = require("../lib/audit.cjs");
 const { resolverAcesso } = require("../lib/acesso.cjs");
-const { requireAuth, ADMIN_LOGINS } = require("./middleware.cjs");
-const { podeUsarConsole } = require("../lib/console-admin.cjs");
+const { requireAuth } = require("./middleware.cjs");
+const { payloadDe, payloadDoToken, respostaLogin } = require("../lib/sessao.cjs");
 
 const router = express.Router();
-
-// monta o payload do token: identidade + acesso resolvido (papéis, permissões, escopo)
-async function payloadDe(pool, u) {
-  const acesso = await resolverAcesso(pool, u.ID);
-  return {
-    sub: u.ID,
-    login: u.LOGIN,
-    nome: u.NOME,
-    cpf: u.CPF,
-    // Admin do console: mesma regra do requireAdmin (lib/console-admin.cjs).
-    admin: podeUsarConsole({ login: u.LOGIN, ativo: u.ATIVO, papeis: acesso.papeis, permissoes: acesso.permissoes }, ADMIN_LOGINS),
-    papeis: acesso.papeis,
-    permissoes: acesso.permissoes,
-    escopos: acesso.escopos,
-    global: acesso.global,
-  };
-}
 
 // Renovação (07/12/2026, conectores MCP que rodam robôs): o token leva a data do LOGIN de verdade (ini) e uma
 // marca da senha (sv). Só o login que pede { renovavel: true } (o dos conectores MCP) ganha ren:1; token de navegador
@@ -65,24 +48,12 @@ router.post("/login", async (req, res) => {
     }
 
     const payload = await payloadDe(pool, u);
-    // Token MAGRO para usuários GLOBAIS: o global:true já concede tudo, então não embutimos o array
-    // inteiro de permissões no JWT (era o que estourava o cookie de sistemas como o SGL-Conecta e
-    // derrubava a sessão). A lista completa continua no CORPO do login (abaixo) e no /api/auth/resolve,
-    // que é de onde os consumidores leem — o token do cookie fica pequeno. Não-globais seguem iguais.
-    const tokenPayload = payload.global ? { ...payload, permissoes: [] } : payload;
+    // Token magro p/ GLOBAIS (permissões só no corpo e no /resolve): ver lib/sessao.cjs.
+    const tokenPayload = payloadDoToken(payload);
     const token = assinar(renovavel === true ? { ...tokenPayload, ren: 1, ini: Math.floor(Date.now() / 1000), sv: marcaSenha(u.SENHA_HASH) } : tokenPayload);
     await auditar(pool, { usuarioId: u.ID, acao: "LOGIN_OK", ator: u.LOGIN });
 
-    res.json({
-      token,
-      senha_provisoria: !!u.SENHA_PROVISORIA,
-      usuario: {
-        id: u.ID, login: u.LOGIN, nome: u.NOME, cpf: u.CPF, admin: payload.admin,
-        email: u.EMAIL || null, telefone: u.TELEFONE_EMPRESARIAL || null,
-        papeis: payload.papeis, permissoes: payload.permissoes,
-        escopos: payload.escopos, global: payload.global,
-      },
-    });
+    res.json(respostaLogin(u, payload, token));
   } catch (e) {
     console.error("[login]", e.message);
     res.status(500).json({ erro: "Falha no login" });
@@ -166,8 +137,7 @@ router.post("/renovar", requireAuth, async (req, res) => {
       return res.status(401).json({ erro: "A senha mudou desde o login. Faça login de novo.", motivo: "RELOGAR" });
     }
     const payload = await payloadDe(pool, u);
-    const tokenPayload = payload.global ? { ...payload, permissoes: [] } : payload;
-    const token = assinar({ ...tokenPayload, ren: 1, ini, sv: t.sv });
+    const token = assinar({ ...payloadDoToken(payload), ren: 1, ini, sv: t.sv });
     await auditar(pool, { usuarioId: u.ID, acao: "TOKEN_RENOVADO", ator: u.LOGIN });
     res.json({ token });
   } catch (e) {
