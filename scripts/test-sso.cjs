@@ -26,6 +26,7 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const { assinar } = require("../src/lib/jwt.cjs");
 const { criarRotasSso, urlDoSistema } = require("../src/auth/sso-routes.cjs");
+const { decidirUrlBase } = require("../src/lib/url-sistema.cjs");
 
 // ── dados falsos ─────────────────────────────────────────────────────────────
 const usuarios = {
@@ -233,10 +234,50 @@ async function rodar() {
   conferir("javascript: recusado", urlDoSistema("X", "javascript:alert(1)") === null);
   conferir("vazio recusado", urlDoSistema("X", "") === null && urlDoSistema("X", null) === null);
   process.env.RAILWAY_ENVIRONMENT = "production";
-  conferir("produção recusa localhost", urlDoSistema("X", "http://localhost:5173") === null);
-  conferir("produção recusa http", urlDoSistema("X", "http://a.up.railway.app") === null);
-  conferir("produção aceita https", urlDoSistema("X", "https://a.up.railway.app") === "https://a.up.railway.app");
+  conferir("produção ignora URL_BASE (o registry grava) sem SSO_URL_*", urlDoSistema("X", "https://a.up.railway.app") === null);
+  process.env.SSO_URL_X = "http://localhost:5173";
+  conferir("produção recusa SSO_URL_* localhost", urlDoSistema("X", null) === null);
+  process.env.SSO_URL_X = "http://a.up.railway.app";
+  conferir("produção recusa SSO_URL_* http", urlDoSistema("X", null) === null);
+  process.env.SSO_URL_X = "https://a.up.railway.app/financeiro/";
+  conferir("produção aceita SSO_URL_* https", urlDoSistema("X", "https://dominio-do-atacante.example") === "https://a.up.railway.app/financeiro");
+  delete process.env.SSO_URL_X;
+
+  console.log("\n── 6) registry não desvia o código (produção) ──");
+  const facCad = sistemas.find((s) => s.CODIGO === "FACILITIES");
+  const urlOriginal = facCad.URL_BASE;
+  facCad.URL_BASE = "https://dominio-do-atacante.example"; // como se a REGISTRY_KEY tivesse gravado
+  let p = await emitir(1, "FACILITIES");
+  conferir("sem SSO_URL_FACILITIES em produção: nenhum código emitido (404)", p.status === 404 && !p.codigo, JSON.stringify(p.json));
+  r = await chamar("GET", "/api/sso/meus-sistemas", { token: tokenDe(4) });
+  conferir("...e o sistema nem aparece na lista", r.status === 200 && !r.json.sistemas.some((s) => s.codigo === "FACILITIES"));
+  process.env.SSO_URL_FACILITIES = "https://portalfacilities.up.railway.app";
+  p = await emitir(1, "FACILITIES");
+  conferir("com SSO_URL_FACILITIES: código vai para o host da env, não do cadastro",
+    p.status === 200 && new URL(p.json.url).origin === "https://portalfacilities.up.railway.app", JSON.stringify(p.json));
+  delete process.env.SSO_URL_FACILITIES;
+  facCad.URL_BASE = urlOriginal;
   delete process.env.RAILWAY_ENVIRONMENT;
+
+  console.log("\n── 7) registry: o que grava em URL_BASE ──");
+  let d = decidirUrlBase({ recebida: undefined, atual: "https://a.up.railway.app", chaveMestra: false, producao: true });
+  conferir("sync sem url_base não apaga a URL", d.gravar === null && d.aviso === null);
+  d = decidirUrlBase({ recebida: "http://localhost:5173", atual: "https://a.up.railway.app", chaveMestra: false, producao: true });
+  conferir("produção: url_base localhost ignorada com aviso", d.gravar === null && !!d.aviso);
+  d = decidirUrlBase({ recebida: "http://a.up.railway.app", atual: null, chaveMestra: false, producao: true });
+  conferir("produção: url_base http ignorada", d.gravar === null && !!d.aviso);
+  d = decidirUrlBase({ recebida: "https://evil.example", atual: "https://a.up.railway.app", chaveMestra: true, producao: true });
+  conferir("chave mestra NÃO troca URL válida existente", d.gravar === null && /mestra/.test(d.aviso || ""));
+  d = decidirUrlBase({ recebida: "https://b.up.railway.app/", atual: "http://localhost:5173", chaveMestra: true, producao: true });
+  conferir("chave mestra preenche URL inutilizável (localhost em produção)", d.gravar === "https://b.up.railway.app");
+  d = decidirUrlBase({ recebida: "https://b.up.railway.app", atual: null, chaveMestra: true, producao: true });
+  conferir("chave mestra preenche sistema sem URL", d.gravar === "https://b.up.railway.app");
+  d = decidirUrlBase({ recebida: "https://b.up.railway.app", atual: "https://a.up.railway.app", chaveMestra: false, producao: true });
+  conferir("chave do sistema troca a própria URL", d.gravar === "https://b.up.railway.app" && d.aviso === null);
+  d = decidirUrlBase({ recebida: "https://a.up.railway.app/", atual: "https://a.up.railway.app", chaveMestra: true, producao: true });
+  conferir("mesma URL: nada a gravar, sem aviso", d.gravar === null && d.aviso === null);
+  d = decidirUrlBase({ recebida: "javascript:alert(1)", atual: null, chaveMestra: false, producao: false });
+  conferir("dev: javascript: ignorado", d.gravar === null && !!d.aviso);
 
   conferir("nenhuma escrita fora da auditoria / consulta imprevista", consultasProibidas === 0);
 }

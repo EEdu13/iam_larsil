@@ -173,6 +173,12 @@ Regras (validadas pela IAM):
 - `modo: "merge"` (padrão) só cria/atualiza. `modo: "sync"` também **remove** as suas permissões que
   não vierem no manifesto (o manifesto vira a fonte da verdade). Só afeta o SEU sistema.
 - `PCP` e `IAM` são reservados: a API recusa.
+- `url_base` só é gravada quando vem no corpo e é válida (em produção: `https`, sem `localhost`, usuário,
+  senha, query ou hash); um sync **sem** `url_base` não apaga a URL. Com a chave mestra (`REGISTRY_KEY`) a
+  `url_base` só preenche sistema sem URL (ou com URL inutilizável); trocar uma URL válida exige a chave do
+  próprio sistema (`REGISTRY_KEYS`). URL ignorada volta como `aviso` na resposta; toda troca fica na
+  auditoria (`REGISTRY_SYNC`). Prefira sempre `REGISTRY_KEYS` (uma chave por sistema) à chave mestra.
+- `url_base` é só cadastro/catálogo: o destino do login único em produção vem da env `SSO_URL_<CODIGO>` (seção 7).
 
 **Resposta** `200 { ok, sistema, criadas, atualizadas, removidas, permissoes_totais }`.
 Confira o estado atual com `GET /api/registry/me` (mesma chave).
@@ -245,7 +251,7 @@ segurança e a melhoria por CPF: ver **UNICO-PEOPLE-FOTOS.md** (§7).
 - [ ] Escopo aplicado pelo helper único (seção 3), lendo do token — nunca da query
 - [ ] Sistema + telas auto-registrados via `POST /api/registry/sync` (seção 5)
 - [ ] Trata `senha_provisoria` (onboarding) e o `403 INATIVO` (mensagem "procure a TI")
-- [ ] (Opcional) Login único pela Intranet: receptor `/sso` + `POST /api/sso` + env `SSO_SEGREDO` (seção 7)
+- [ ] (Opcional) Login único pela Intranet: receptor `/sso` + `POST /api/sso` + env `SSO_SEGREDO` no portal; no IAM, `SSO_SEGREDO_<CODIGO>` e `SSO_URL_<CODIGO>` (seção 7)
 
 ---
 
@@ -280,9 +286,12 @@ Intranet (logada)                IAM                                  Seu portal
   `global` entra em todos; sistema que tem a permissão `<codigo>.acesso` cadastrada exige essa permissão
   efetiva (papel ou CONCEDER, sem NEGAR); sistema sem `<codigo>.acesso` (ex.: PCP, só `pcp.tela:*`) exige
   alguma permissão `<codigo>.*`.
-- **URL**: vem de `IAM_SISTEMAS.URL_BASE`; a env `SSO_URL_<CODIGO>` no IAM tem prioridade (dev local ou
-  quando o cadastro está errado). Em produção só vale `https` e nunca `localhost`. Pode ter caminho:
-  `https://…/financeiro` → o receptor fica em `/financeiro/sso`.
+- **URL (destino do código)**: em **produção vem SÓ da env `SSO_URL_<CODIGO>` no IAM** (lista fixa que
+  só a TI grava), `https` e nunca `localhost`. `IAM_SISTEMAS.URL_BASE` é ignorada em produção, porque o
+  `POST /api/registry/sync` consegue gravá-la: se o SSO confiasse nela, quem tivesse uma chave de registro
+  apontaria o sistema para um domínio próprio e receberia o código da vítima. Sistema sem `SSO_URL_<CODIGO>`
+  em produção não aparece em `meus-sistemas` e não recebe código (404). Em dev a env tem prioridade e
+  `URL_BASE` serve de reserva. Pode ter caminho: `https://…/financeiro` → o receptor fica em `/financeiro/sso`.
 - **Código**: 32 bytes aleatórios (base64url), vale **60 s**, **uso único** (apagado na troca, dê certo ou
   não), amarrado ao sistema (código de FACILITIES não abre CONTROLADORIA). O IAM guarda só o SHA-256, em
   memória.
@@ -308,7 +317,8 @@ Intranet (logada)                IAM                                  Seu portal
    Nunca vai pro git nem pro log.
 2. **No IAM (Railway, serviço do painelgestor)**: env `SSO_SEGREDO_<CODIGO>` com esse valor
    (ex.: `SSO_SEGREDO_FACILITIES`). Sem ela o SSO daquele sistema fica **desligado** (503) — seguro.
-   Confira se `IAM_SISTEMAS.URL_BASE` do sistema é a URL de produção (ou use `SSO_URL_<CODIGO>`).
+   E a env `SSO_URL_<CODIGO>` com a URL de produção do portal (ex.: `SSO_URL_FACILITIES=https://portalfacilities.up.railway.app`).
+   Em produção ela é **obrigatória**: sem ela o sistema some da Intranet (o IAM não usa `URL_BASE` para o SSO).
 3. **No portal (Railway)**: env `SSO_SEGREDO` com o **mesmo** valor (junto do `IAM_URL` que ele já usa).
 4. **Servidor do portal** — rota `POST /api/sso`:
    ```js

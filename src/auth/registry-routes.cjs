@@ -12,11 +12,18 @@
 //   - REGISTRY_KEY (chave mestra única) → autoriza registrar qualquer sistema novo
 //     (o código vem no corpo). Conveniente, menos isolado.
 // PCP e IAM são reservados: o registry nunca cria/altera/remove eles.
+//
+// url_base (IAM_SISTEMAS.URL_BASE): só é gravada quando vem no corpo e é válida (em produção: https,
+// sem localhost); um sync sem url_base NÃO apaga a URL. A chave mestra só preenche URL vazia ou
+// inutilizável; trocar uma URL válida exige a chave do próprio sistema. Toda troca vai para a
+// auditoria (REGISTRY_SYNC.urlBase). O destino do login único em produção NÃO sai daqui: vem da env
+// SSO_URL_<CODIGO> (ver src/lib/url-sistema.cjs).
 // ════════════════════════════════════════════════════════════════════════════
 
 const express = require("express");
 const { sql, getPool, IAM_SCHEMA } = require("../lib/db.cjs");
 const { auditar } = require("../lib/audit.cjs");
+const { decidirUrlBase } = require("../lib/url-sistema.cjs");
 
 const router = express.Router();
 const RESERVADOS = new Set(["PCP", "IAM"]);
@@ -90,14 +97,17 @@ router.post("/sync", async (req, res) => {
   await tx.begin();
   try {
     const rq = () => new sql.Request(tx);
-    // 1) upsert do sistema
+    // 1) upsert do sistema (URL_BASE só muda quando decidirUrlBase manda gravar; senão fica a atual)
+    const atual = (await rq().input("c", sql.VarChar, cod)
+      .query(`SELECT URL_BASE FROM ${IAM_SCHEMA}.IAM_SISTEMAS WHERE CODIGO=@c`)).recordset[0] || null;
+    const url = decidirUrlBase({ recebida: b.url_base, atual: atual ? atual.URL_BASE : null, chaveMestra: !req.sistemaAutorizado });
     await rq()
       .input("c", sql.VarChar, cod)
       .input("n", sql.NVarChar, String(b.nome || cod))
-      .input("u", sql.NVarChar, b.url_base != null ? String(b.url_base) : null)
+      .input("u", sql.NVarChar, url.gravar)
       .input("t", sql.Bit, b.exige_treinamento ? 1 : 0)
       .query(`IF EXISTS (SELECT 1 FROM ${IAM_SCHEMA}.IAM_SISTEMAS WHERE CODIGO=@c)
-                UPDATE ${IAM_SCHEMA}.IAM_SISTEMAS SET NOME=@n, URL_BASE=@u, EXIGE_TREINAMENTO=@t, ATIVO=1 WHERE CODIGO=@c;
+                UPDATE ${IAM_SCHEMA}.IAM_SISTEMAS SET NOME=@n, URL_BASE=COALESCE(@u, URL_BASE), EXIGE_TREINAMENTO=@t, ATIVO=1 WHERE CODIGO=@c;
               ELSE
                 INSERT INTO ${IAM_SCHEMA}.IAM_SISTEMAS (CODIGO,NOME,URL_BASE,EXIGE_TREINAMENTO,ATIVO) VALUES (@c,@n,@u,@t,1);`);
 
@@ -138,9 +148,14 @@ router.post("/sync", async (req, res) => {
     // contagem final confiável
     const finalPerms = (await pool.request().input("s", sql.VarChar, cod)
       .query(`SELECT COUNT(*) n FROM ${IAM_SCHEMA}.IAM_PERMISSOES WHERE SISTEMA_CODIGO=@s`)).recordset[0].n;
-    try { await auditar(pool, { usuarioId: null, acao: "REGISTRY_SYNC", detalhe: { sistema: cod, modo, enviadas: perms.length, removidas }, ator: `registry:${cod}` }); }
+    const detalhe = { sistema: cod, modo, enviadas: perms.length, removidas, chave: req.sistemaAutorizado ? "sistema" : "mestra" };
+    if (url.gravar) detalhe.urlBase = { anterior: atual ? atual.URL_BASE : null, nova: url.gravar };
+    if (url.aviso) { detalhe.urlBaseIgnorada = true; console.warn(`[registry/sync] ${cod}: ${url.aviso}`); }
+    try { await auditar(pool, { usuarioId: null, acao: "REGISTRY_SYNC", detalhe, ator: `registry:${cod}` }); }
     catch (ae) { console.error("[registry/sync audit]", ae.message); } // auditoria é best-effort, não derruba o sync
-    res.json({ ok: true, sistema: cod, modo, criadas, atualizadas, removidas, permissoes_totais: finalPerms });
+    const resposta = { ok: true, sistema: cod, modo, criadas, atualizadas, removidas, permissoes_totais: finalPerms };
+    if (url.aviso) resposta.aviso = url.aviso;
+    res.json(resposta);
   } catch (e) {
     await tx.rollback();
     console.error("[registry/sync]", e.message);

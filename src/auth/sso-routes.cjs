@@ -16,7 +16,8 @@
 //   - sem a env SSO_SEGREDO_<SISTEMA> (mín. 32 caracteres) o SSO daquele sistema fica DESLIGADO (503);
 //   - segredo comparado em tempo constante (timingSafeEqual sobre o SHA-256 dos dois lados);
 //   - conta ativa + acesso ao sistema conferidos no banco ao emitir E ao trocar;
-//   - códigos ficam num Map em memória (o IAM roda 1 instância). Reiniciou = códigos somem (vivem 60 s).
+//   - códigos ficam num Map em memória (o IAM roda 1 instância). Reiniciou = códigos somem (vivem 60 s);
+//   - em produção o destino do código vem SÓ da env SSO_URL_<CODIGO> (nunca do cadastro que o registry grava).
 //
 // Regra de acesso a um sistema (a mesma que os consumidores aplicam ao token / ao /api/auth/resolve):
 //   global → entra em todos;
@@ -26,6 +27,7 @@
 
 const crypto = require("node:crypto");
 const express = require("express");
+const { urlDoSistema } = require("../lib/url-sistema.cjs");
 
 const VALIDADE_CODIGO_MS = 60_000;
 const MIN_SEGREDO = 32;
@@ -42,27 +44,8 @@ function normalizarSistema(v) {
   return reSistema.test(s) ? s : null;
 }
 
-function emProducao() {
-  return process.env.NODE_ENV === "production" || !!process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_ENVIRONMENT_NAME;
-}
-
-/**
- * URL utilizável do sistema: env SSO_URL_<CODIGO> (dev local) tem prioridade sobre IAM_SISTEMAS.URL_BASE.
- * Precisa ser http(s) válida; em produção só https e nunca localhost. Sem barra no fim.
- */
-function urlDoSistema(codigo, urlBase) {
-  const bruta = String(process.env[`SSO_URL_${codigo}`] || urlBase || "").trim();
-  if (!bruta) return null;
-  let u;
-  try { u = new URL(bruta); } catch { return null; }
-  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-  if (u.username || u.password || u.search || u.hash) return null;
-  if (emProducao()) {
-    const local = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(u.hostname);
-    if (u.protocol !== "https:" || local) return null;
-  }
-  return (u.origin + u.pathname).replace(/\/+$/, "");
-}
+// Destino do código: em produção SÓ a env SSO_URL_<CODIGO>; IAM_SISTEMAS.URL_BASE (que o registry
+// grava) vale apenas em dev. Detalhes e motivo em src/lib/url-sistema.cjs.
 
 /** Segredo do sistema (env SSO_SEGREDO_<CODIGO>) ou null = SSO desligado para ele. */
 function segredoDoSistema(codigo) {

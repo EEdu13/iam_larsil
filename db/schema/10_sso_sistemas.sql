@@ -5,8 +5,9 @@
 -- O GET /api/sso/meus-sistemas só mostra sistema com URL utilizável (em produção: https e sem
 -- localhost). Hoje FACILITIES, PCP e FROTAS estão sem URL e CONTROLADORIA está com localhost.
 -- Só preenche URL que está VAZIA ou em localhost — não sobrescreve URL de produção já cadastrada.
--- Obs.: se o Portal Controladoria se auto-registra (POST /api/registry/sync) com url_base local,
--- o registry volta a gravar localhost; nesse caso use a env SSO_URL_CONTROLADORIA no IAM.
+-- Obs.: URL_BASE aqui é só cadastro/catálogo (e reserva em dev). Em PRODUÇÃO o destino do login único
+-- vem SÓ da env SSO_URL_<CODIGO> no IAM (o registry consegue gravar URL_BASE, então o SSO não confia nela).
+-- O registry não grava mais url_base local em produção nem apaga a URL num sync sem url_base.
 --
 -- FINANCEIRO: cria o sistema + a permissão de entrada financeiro.acesso (sem dar a ninguém).
 -- Quem entra é liberado pela TI no console (/admin → Usuários & Acessos → CONCEDER financeiro.acesso).
