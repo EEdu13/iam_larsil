@@ -1467,6 +1467,136 @@
   .sp-atual b{font-size:16px;letter-spacing:-.01em}
   .sp-atual .sp-cod{font-family:var(--mono);font-size:11px;color:var(--ink-3);padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--line-2)}
   .sp-atual .sp-cont{margin-left:auto;font-size:12px;font-weight:700;color:var(--accent-d)}
+
+  /* ══ APROVAÇÕES (pedidos de alteração de tela dos portais) ══
+     Mesma gramática do resto do console: cartões brancos sobre o creme, verde para o que
+     está bom, dourado para o que pede atenção, vermelho só para o que bloqueia. O diff usa
+     fundo tingido (não texto colorido): linha inteira verde/vermelha se lê de longe. */
+  .page.page-larga{max-width:1440px}
+  .rail-nav button .apv-badge{margin-left:auto;min-width:19px;height:19px;padding:0 6px;border-radius:999px;background:var(--gold);color:#fff;
+    font-size:11px;font-weight:800;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--card)}
+  .rail.collapsed .rail-nav button .apv-badge{position:absolute;top:3px;right:8px;min-width:16px;height:16px;font-size:10px;padding:0 4px}
+  .apv-seg{display:inline-flex;padding:3px;gap:2px;border-radius:10px;background:var(--line-2);border:1px solid var(--line)}
+  .apv-seg button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:700;color:var(--ink-2);display:inline-flex;align-items:center;gap:7px}
+  .apv-seg button .q{font-size:11.5px;font-weight:700;color:var(--ink-3)}
+  .apv-seg button.on{background:var(--card);color:var(--accent-d);box-shadow:var(--sh)}
+  .apv-seg button.on .q{color:var(--accent-d)}
+
+  .apv-config{display:flex;gap:16px;align-items:flex-start;background:var(--gold-t);border:1px solid var(--brd-gold);border-radius:var(--r);padding:20px 22px;box-shadow:var(--sh);max-width:820px}
+  .apv-config svg{flex:none;width:26px;height:26px;color:var(--gold-d)}
+  .apv-config h3{margin:0 0 4px;font-size:15px}
+  .apv-config p{margin:0 0 6px;color:var(--ink-2);font-size:13px;line-height:1.55}
+  .apv-config code{font-family:var(--mono);font-size:12px;background:var(--card);border:1px solid var(--brd-gold);border-radius:5px;padding:1px 6px}
+
+  .apv-lista{display:flex;flex-direction:column;gap:10px}
+  .apv-item{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;text-align:left;color:var(--ink);
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:15px 18px;box-shadow:var(--sh);transition:border-color .12s,box-shadow .12s,transform .12s}
+  .apv-item:hover{border-color:var(--line-h);box-shadow:var(--sh-md);transform:translateY(-1px)}
+  .apv-sis{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-d);background:var(--gold-t);border:1px solid var(--brd-gold);border-radius:6px;padding:4px 8px;white-space:nowrap}
+  .apv-tit{font-size:14.5px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
+  .apv-tit .num{font-family:var(--mono);font-size:11.5px;font-weight:500;color:var(--ink-3);margin-left:6px}
+  .apv-mot{margin-top:3px;color:var(--ink-2);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .apv-meta{margin-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--ink-3)}
+  .apv-meta .avm{width:22px;height:22px;font-size:9px}
+  .apv-meta b{color:var(--ink-2);font-weight:600}
+  .apv-lado{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .apv-lado .hint{font-size:11.5px;color:var(--ink-3)}
+  .chip .pt{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .chip.pend .pt{animation:apvPulso 1.2s ease-in-out infinite}
+  @keyframes apvPulso{50%{opacity:.3}}
+
+  /* ── detalhe ── */
+  .apv-voltar{margin:0 0 14px}
+  .apv-cab{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:20px 22px;position:relative;overflow:hidden}
+  .apv-cab::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(var(--accent),var(--gold))}
+  .apv-cab-top{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .apv-cab h3{margin:6px 0 0;font-size:20px;letter-spacing:-.02em;line-height:1.25;flex:1;min-width:260px}
+  .apv-cab .apv-meta{font-size:12.5px}
+  .apv-motivo{margin:14px 0 0;padding:12px 14px;border-radius:8px;background:var(--card-2);border:1px solid var(--line-2);font-size:13.5px;line-height:1.55;white-space:pre-wrap}
+  .apv-motivo .k,.apv-sec-tit{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);display:block;margin-bottom:4px}
+  .apv-desc{margin-top:10px;font-size:12.5px;color:var(--ink-2);white-space:pre-wrap;max-height:160px;overflow:auto;border-left:3px solid var(--line);padding-left:12px}
+  .apv-grade{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-top:14px}
+  @media (max-width:980px){.apv-grade{grid-template-columns:1fr}.apv-item{grid-template-columns:1fr}.apv-lado{align-items:flex-start;flex-direction:row}}
+  .apv-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px}
+  .apv-sec-tit{margin-bottom:10px}
+  .apv-tela{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line-2)}
+  .apv-tela:first-of-type{border-top:0;padding-top:2px}
+  .apv-tela .ico-t{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--tint);color:var(--accent-d)}
+  .apv-tela .ico-t.cmp{background:var(--gold-t);color:var(--gold-d)}
+  .apv-tela .nm{font-weight:700;font-size:14px}
+  .apv-tela .arq{font-family:var(--mono);font-size:11px;color:var(--ink-3);word-break:break-all}
+  .apv-rota{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--accent-d);background:var(--tint);border:1px solid var(--brd-ok);border-radius:6px;padding:2px 8px;margin-left:auto;white-space:nowrap}
+  .apv-rota.palpite{color:var(--ink-2);background:var(--line-2);border-color:var(--line);border-style:dashed}
+  .apv-check{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line-2);font-size:13px}
+  .apv-check:first-of-type{border-top:0}
+  .apv-check a{margin-left:auto;font-size:12px;color:var(--accent-d)}
+  .apv-check .bola{width:10px;height:10px;border-radius:50%;flex:none;background:var(--mut)}
+  .apv-check .bola.ok{background:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+  .apv-check .bola.falha{background:var(--danger);box-shadow:0 0 0 3px var(--danger-t)}
+  .apv-check .bola.pendente{background:var(--gold);box-shadow:0 0 0 3px var(--gold-t);animation:apvPulso 1.2s ease-in-out infinite}
+  .apv-alerta{margin-top:14px;display:flex;gap:14px;padding:16px 18px;border-radius:var(--r);background:var(--danger-t);border:1px solid var(--brd-no);color:var(--ink)}
+  .apv-alerta.atencao{background:var(--gold-t);border-color:var(--brd-gold)}
+  .apv-alerta svg{flex:none;width:22px;height:22px;color:var(--danger);margin-top:1px}
+  .apv-alerta.atencao svg{color:var(--gold-d)}
+  .apv-alerta b.t{display:block;font-size:14px;margin-bottom:3px}
+  .apv-alerta ul{margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.6}
+  .apv-alerta code{font-family:var(--mono);font-size:12px}
+  .apv-arqs-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
+  .apv-arqs-top .tot{font-size:12.5px;color:var(--ink-3);font-weight:600}
+  .apv-arqs-top .apv-seg{margin-left:auto}
+  .mais{color:var(--accent-d);font-weight:700}.menos{color:var(--danger);font-weight:700}
+
+  .apv-arq{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:12px;overflow:hidden}
+  .apv-arq-cab{width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border:0;border-bottom:1px solid transparent;background:var(--card-2);text-align:left;color:var(--ink);font-size:13px}
+  .apv-arq.aberto .apv-arq-cab{border-bottom-color:var(--line)}
+  .apv-arq-cab .seta{width:12px;height:12px;flex:none;transition:transform .15s;color:var(--ink-3)}
+  .apv-arq.aberto .apv-arq-cab .seta{transform:rotate(90deg)}
+  .apv-arq-cab .cam{font-family:var(--mono);font-size:12.5px;font-weight:600;word-break:break-all;flex:1;min-width:0}
+  .apv-arq-cab .cam small{display:block;font-weight:400;color:var(--ink-3)}
+  .apv-barrinha{display:inline-flex;gap:2px}
+  .apv-barrinha i{width:7px;height:7px;border-radius:2px;background:var(--line)}
+  .apv-barrinha i.a{background:var(--accent)}.apv-barrinha i.r{background:var(--danger)}
+  .apv-arq-corpo{display:none;overflow-x:auto}
+  .apv-arq.aberto .apv-arq-corpo{display:block}
+  .apv-sem{padding:16px;font-size:12.5px;color:var(--ink-3)}
+
+  table.dif{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px;line-height:1.55;tab-size:2}
+  table.dif td{padding:0 10px;vertical-align:top;white-space:pre-wrap;word-break:break-word;text-align:left}
+  table.dif td.n{width:1%;min-width:44px;text-align:right;color:var(--ink-3);user-select:none;white-space:nowrap;border-right:1px solid var(--line-2);padding:0 8px;font-size:11px}
+  table.dif td.s{width:1%;padding:0 4px 0 8px;user-select:none;color:var(--ink-3)}
+  table.dif tr.add td{background:#e6f6ec}
+  table.dif tr.add td.n{background:#d3eedd;color:#1f6b45}
+  table.dif tr.add td.s{color:#1f6b45;font-weight:800}
+  table.dif tr.del td{background:#fdeceb}
+  table.dif tr.del td.n{background:#f8d9d6;color:#9b2c24}
+  table.dif tr.del td.s{color:#9b2c24;font-weight:800}
+  table.dif tr.hunk td{background:var(--tint-2);color:var(--ink-3);font-size:11.5px;padding:4px 10px;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2)}
+  table.dif tr.meta td{color:var(--ink-3);font-style:italic}
+  /* lado a lado: cada metade tem número + código */
+  table.dif.split td.c{width:49%}
+  table.dif.split td.c.add{background:#e6f6ec}
+  table.dif.split td.n.add{background:#d3eedd;color:#1f6b45}
+  table.dif.split td.c.del{background:#fdeceb}
+  table.dif.split td.n.del{background:#f8d9d6;color:#9b2c24}
+  table.dif.split td.vazio{background:var(--line-2)}
+  table.dif.split td.meio{border-left:1px solid var(--line)}
+  table.dif .lado-tit td{font-family:var(--fs);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);padding:6px 10px;background:var(--card-2);border-bottom:1px solid var(--line-2)}
+  html[data-theme="dark"] table.dif tr.add td,html[data-theme="dark"] table.dif.split td.c.add{background:#13301f}
+  html[data-theme="dark"] table.dif tr.add td.n,html[data-theme="dark"] table.dif.split td.n.add{background:#174029;color:#8fe0b2}
+  html[data-theme="dark"] table.dif tr.add td.s{color:#8fe0b2}
+  html[data-theme="dark"] table.dif tr.del td,html[data-theme="dark"] table.dif.split td.c.del{background:#3a1b1a}
+  html[data-theme="dark"] table.dif tr.del td.n,html[data-theme="dark"] table.dif.split td.n.del{background:#4a2221;color:#f4a49b}
+  html[data-theme="dark"] table.dif tr.del td.s{color:#f4a49b}
+
+  /* barra de decisão: gruda no pé da tela enquanto se lê o diff */
+  .apv-acoes{position:sticky;bottom:14px;z-index:5;margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-lg);padding:12px 14px}
+  .apv-acoes .hint{flex:1;min-width:220px}
+  .apv-acoes .btn{padding:10px 18px;font-size:13.5px}
+  .apv-acoes .btn.pri[disabled]{opacity:.55;cursor:not-allowed}
+  .apv-decisao{margin-top:14px;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);background:var(--card);box-shadow:var(--sh);font-size:13px}
+  #mdRecusar textarea{min-height:120px;resize:vertical;line-height:1.5}
+  #mdRecusar{width:min(520px,92vw)}
 </style>
 </head>
 <body>
@@ -1649,6 +1779,8 @@
         <button type="button" data-sec="sistemas" title="Sistemas"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="4" rx="1"/><rect x="2.5" y="9.5" width="11" height="4" rx="1"/></svg><span class="lbl">Sistemas</span></button>
         <button type="button" data-sec="papeis" title="Papéis"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2l5 3v3.5c0 3-2.2 4.7-5 5.5-2.8-.8-5-2.5-5-5.5V5z"/></svg><span class="lbl">Papéis</span></button>
         <button type="button" data-sec="auditoria" title="Auditoria"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3.5 2.5h6.2L13 5.8v7.7H3.5z"/><path d="M9.4 2.6v3.3h3.4M5.8 8.4h4.4M5.8 10.8h3"/></svg><span class="lbl">Auditoria</span></button>
+        <!-- aparece só para quem aprova (ADMIN_LOGINS ou iam.aprovacoes.aprovar), conferido no servidor ao entrar -->
+        <button type="button" data-sec="aprovacoes" id="railAprov" class="hidden" title="Aprovações"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l1.6 1.2 2-.1.6 1.9 1.6 1.2-.7 1.9.7 1.9-1.6 1.2-.6 1.9-2-.1L8 14.2l-1.6-1.2-2 .1-.6-1.9-1.6-1.2.7-1.9-.7-1.9 1.6-1.2.6-1.9 2 .1z"/><path d="M5.7 8.1l1.6 1.6 3-3.2"/></svg><span class="lbl">Aprovações</span><span class="apv-badge hidden" id="apvBadge" aria-label="pedidos abertos"></span></button>
       </div>
       <div class="rail-user">
         <div class="ru-card">
@@ -1778,6 +1910,34 @@
           <span id="audPag"></span>
         </div>
       </section>
+
+      <section id="secAprovacoes" class="page page-larga hidden">
+        <span class="eyebrow">Portais</span>
+        <h2>Aprovações</h2>
+        <p class="lead">Pedidos de alteração de tela feitos pelo Claude das pessoas autorizadas. Veja quais telas e rotas mudam, leia o código linha a linha e decida: aprovar publica a mudança, recusar devolve com o motivo.</p>
+        <div class="apv-config hidden" id="apvConfig" role="status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4.2M12 17.2v.1"/></svg>
+          <div>
+            <h3>Aprovações ainda não configuradas</h3>
+            <p>O servidor do Painel ADM precisa de um token do GitHub para ler e decidir os pedidos. Cadastre no Railway (serviço do IAM, em Variables):</p>
+            <p><code>GITHUB_APROVACOES_TOKEN</code> — token com acesso de leitura e escrita a Pull Requests e Contents dos repositórios dos portais.<br/>
+               <code>APROVACOES_REPOS</code> — opcional, repositórios separados por vírgula (padrão: <code>EEdu13/portal-controladoria</code>).</p>
+            <p>O token fica só no servidor; nunca chega ao navegador.</p>
+          </div>
+        </div>
+        <div id="apvListaView">
+          <div class="cmd">
+            <div class="apv-seg" id="apvSeg" role="tablist" aria-label="Situação dos pedidos">
+              <button type="button" role="tab" data-apvsit="abertos" class="on" aria-selected="true">Abertos <span class="q" id="apvQAbertos"></span></button>
+              <button type="button" role="tab" data-apvsit="historico" aria-selected="false">Histórico</button>
+            </div>
+            <span class="count" id="apvCount" aria-live="polite"></span>
+            <button class="btn ghost sm" id="apvAtualizar" title="Busca de novo os pedidos no GitHub">↻ Atualizar</button>
+          </div>
+          <div class="apv-lista" id="apvItens"></div>
+        </div>
+        <div id="apvDetalhe" class="hidden"></div>
+      </section>
     </main>
   </div>
 </div>
@@ -1885,6 +2045,19 @@
   <div class="md-actions">
     <button class="btn" id="mdcNao">Cancelar</button>
     <button class="btn pri" id="mdcSim" data-autofocus>Confirmar</button>
+  </div>
+</div>
+
+<!-- Recusar pedido de alteração: motivo obrigatório (vai como comentário no GitHub) -->
+<div class="modal" id="mdRecusar" role="dialog" aria-modal="true" aria-labelledby="mdrTitulo">
+  <h3 id="mdrTitulo">Recusar pedido</h3>
+  <p class="md-msg" id="mdrMsg" style="margin-bottom:14px"></p>
+  <div class="field"><label for="mdrMotivo">Motivo da recusa *</label>
+    <textarea class="inp" id="mdrMotivo" data-autofocus maxlength="2000" placeholder="Explique o que precisa mudar para o pedido ser aceito. Quem pediu vai ler isto."></textarea></div>
+  <div class="err" id="mdrErr" role="alert"></div>
+  <div class="md-actions">
+    <button class="btn" id="mdrNao">Cancelar</button>
+    <button class="btn danger" id="mdrSim">Recusar pedido</button>
   </div>
 </div>
 
@@ -2430,13 +2603,26 @@ el("loginForm").addEventListener("submit", async (e) => {
   carregando(btn);
   try {
     const d = await api("/auth/login", { method: "POST", body: JSON.stringify({ login: el("lUser").value, senha: el("lPass").value }) });
-    if (!d.usuario.admin) { erroLogin("Este login não é administrador."); return; }
-    TOKEN = d.token; USER = d.usuario;
+    // entra quem administra o console OU quem aprova alterações dos portais (este só vê a aba Aprovações).
+    // "Aprova?" é perguntado à própria rota das aprovações, e não a um campo da resposta do login:
+    // assim não depende de quem monta essa resposta (login normal, SSO...) e vale a regra do servidor.
+    const aprovador = d.usuario.admin ? false : await perguntarSeAprova(d.token);
+    if (!d.usuario.admin && !aprovador) { erroLogin("Este login não tem acesso ao Painel ADM."); return; }
+    TOKEN = d.token; USER = Object.assign({}, d.usuario, { aprovador });
     localStorage.setItem("iam_token", TOKEN); localStorage.setItem("iam_user", JSON.stringify(USER));
     entrar();
   } catch (err) { erroLogin(err.message); }
   finally { btn.classList.remove("loading"); btn.disabled = false; }
 });
+/** true se o servidor deixa este token usar a aba Aprovações (403 = não aprova). */
+async function perguntarSeAprova(token) {
+  let r;
+  try { r = await fetch(API + "/admin/aprovacoes/acesso", { headers: { Authorization: "Bearer " + token } }); }
+  catch { throw new Error("Sem conexão com o servidor. Verifique a rede e tente de novo."); }
+  if (r.status === 401 || r.status === 403) return false;
+  if (!r.ok) throw new Error("Não foi possível conferir seu acesso agora. Tente de novo.");
+  return true;
+}
 el("btnSair").onclick = () => {
   limparSessao();
   document.body.classList.add("saindo");
@@ -2467,12 +2653,20 @@ async function entrar() {
   el("whoRole").textContent = (USER.papeis && USER.papeis.length) ? USER.papeis.join(" · ") : USER.login;
   el("whoAvatar").innerHTML = esc(iniciais(USER.nome)) + fotoOverlay(USER.nome);
 
+  // Quem aprova pedidos dos portais mas não administra o console vê só a aba Aprovações:
+  // as outras seções nem aparecem (e o servidor recusaria os dados delas de qualquer jeito).
+  const soAprova = !USER.admin;
+  document.querySelectorAll(".rail-nav button[data-sec]").forEach((b) => {
+    if (b.dataset.sec !== "aprovacoes") b.classList.toggle("hidden", soAprova);
+  });
+
   // as três são independentes: vão em paralelo (mais rápido) e a barra anda a cada uma que chega
-  const passos = [
+  const passos = soAprova ? [] : [
     ["Catálogo de sistemas e telas", async () => { CAT = await api("/admin/catalogo"); }],
     ["Organograma e escopos", async () => { ESCOPO_OPC = await api("/admin/escopo-opcoes"); ORG = null; }],
     ["Configuração do console", async () => { FOTO_BASE = (await api("/admin/ui-config")).fotoBase || ""; }],
   ];
+  passos.push(["Aprovações dos portais", carregarAcessoAprovacoes]);
   let feitos = 0;
   await Promise.all(passos.map(async ([rotulo, executar]) => {
     try { await executar(); } catch {}
@@ -2482,11 +2676,24 @@ async function entrar() {
   // registra o acesso ao próprio console — mesmo endpoint que os sistemas consumidores usam (INTEGRACAO §1.5)
   api("/auth/acesso", { method: "POST", body: JSON.stringify({ sistema: "IAM" }) }).catch(() => {});
 
-  renderSistemas(); renderPapeis();
-  bootProgresso(0.94, "Diretório de usuários");
-  animarTabela = true;
-  pintarKpis();
-  await Promise.all([carregar(), carregarResumo()]);
+  if (soAprova && !APV.pode) {
+    // o acesso às aprovações foi retirado depois do login: volta para a tela de entrada explicando
+    limparSessao();
+    el("bootView").classList.remove("show"); el("bootView").classList.add("hidden");
+    el("loginView").classList.remove("hidden");
+    erroLogin("Seu acesso às aprovações foi retirado. Fale com a TI.");
+    return;
+  }
+  if (!soAprova) {
+    renderSistemas(); renderPapeis();
+    bootProgresso(0.94, "Diretório de usuários");
+    animarTabela = true;
+    pintarKpis();
+    await Promise.all([carregar(), carregarResumo()]);
+  } else {
+    el("secUsuarios").classList.add("hidden");
+    irParaSecao("aprovacoes");
+  }
   bootProgresso(1, "Pronto");
 
   const resta = BOOT_MIN_MS - (performance.now() - t0);
@@ -2498,7 +2705,7 @@ async function entrar() {
   requestAnimationFrame(moverRailInd);
 }
 
-const SECOES = { usuarios: "secUsuarios", sistemas: "secSistemas", papeis: "secPapeis", auditoria: "secAuditoria" };
+const SECOES = { usuarios: "secUsuarios", sistemas: "secSistemas", papeis: "secPapeis", auditoria: "secAuditoria", aprovacoes: "secAprovacoes" };
 // devolve false quando já se está na seção — evita reanimar o conteúdo à toa
 function irParaSecao(s) {
   const b = document.querySelector(`.rail-nav button[data-sec="${s}"]`);
@@ -2509,6 +2716,7 @@ function irParaSecao(s) {
   Object.entries(SECOES).forEach(([chave, id]) => el(id).classList.toggle("hidden", chave !== s));
   cascata(el(SECOES[s])); // conteúdo da seção entra deslizando
   if (s === "auditoria" && !AUD.carregou) carregarAuditoria();
+  if (s === "aprovacoes" && !APV.carregou) carregarAprovacoes();
   return true;
 }
 document.querySelectorAll(".rail-nav button").forEach((b) => b.onclick = () => irParaSecao(b.dataset.sec));
@@ -4266,6 +4474,8 @@ const ACAO_ROTULO = {
   EXCECOES_LOTE: "Telas em lote", TREINAMENTO_DEFINIDO: "Treinamento",
   ACESSO_SOLICITADO: "Acesso solicitado", SYNC_MANUAL: "Sincronização com o RH",
   REGISTRY_SYNC: "Auto-registro de sistema", CONTATO_ALTERADO: "Contato alterado",
+  APROVACAO_APROVADA: "Alteração de tela aprovada", APROVACAO_RECUSADA: "Alteração de tela recusada",
+  APROVADOR_CONCEDIDO: "Virou aprovador dos portais", APROVADOR_RETIRADO: "Deixou de aprovar os portais",
 };
 const ACAO_TOM = {
   ACESSO_SISTEMA: "ok",
@@ -4277,6 +4487,9 @@ const ACAO_TOM = {
   // warn, não ok: o e-mail é por onde a senha provisória é entregue, então trocar o
   // contato de alguém é trocar para onde vai a chave da conta dela. Merece o olho.
   CONTATO_ALTERADO: "warn",
+  APROVACAO_APROVADA: "ok", APROVACAO_RECUSADA: "no",
+  // quem aprova põe código em produção dos portais: concessão sempre com destaque
+  APROVADOR_CONCEDIDO: "warn", APROVADOR_RETIRADO: "warn",
 };
 const rotuloAcao = (a) => ACAO_ROTULO[a] || a.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 const nomePapel = (id) => (CAT.papeis.find((p) => p.ID === Number(id)) || {}).NOME || ("papel #" + id);
@@ -4311,6 +4524,10 @@ function resumoAud(r) {
       return [d.email && "e-mail → " + alvo(d.email), d.telefone && "telefone → " + alvo(d.telefone)]
         .filter(Boolean).join(" · ");
     }
+    case "APROVACAO_APROVADA": return sis(d.sistema) + `<b>${esc(d.titulo)}</b> · #${esc(d.numero)}`;
+    case "APROVADOR_CONCEDIDO": case "APROVADOR_RETIRADO":
+      return `<b>${esc(d.tipo)}</b> · poder de aprovar alterações de tela dos portais (vai para produção)`;
+    case "APROVACAO_RECUSADA": return sis(d.sistema) + `<b>${esc(d.titulo)}</b> · #${esc(d.numero)}${d.motivo ? " — " + esc(String(d.motivo).slice(0, 90)) : ""}`;
     default: return Object.entries(d).map(([k, v]) => `${esc(k)}: <b>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</b>`).join(" · ");
   }
 }
@@ -5008,7 +5225,358 @@ function renderPapeis() {
   cascata(el("papeisCards"));
 }
 
-if (TOKEN && USER && USER.admin) entrar(); else { limparSessao(); }
+/* ══ APROVAÇÕES — pedidos de alteração de tela dos portais ══
+   Os pedidos são Pull Requests no GitHub (label "pedido-de-alteracao"), abertos pelo MCP
+   do Claude de quem pediu. O servidor fala com o GitHub (o token nunca vem para cá); esta
+   tela só mostra e manda a decisão. Toda regra que importa (checks verdes, ninguém aprova
+   o próprio pedido, quem pode aprovar) é conferida DE NOVO no servidor. */
+const APV = { pode: false, configurado: false, carregou: false, sit: "abertos", itens: [], det: null, modo: "unificado", abertos: null };
+const ROT_SIT = { ABERTO: "Aberto", APROVADO: "Aprovado", RECUSADO: "Recusado" };
+const ROT_ST_ARQ = { added: "novo", modified: "alterado", removed: "removido", renamed: "renomeado", copied: "copiado", changed: "alterado" };
+const ICO_TELA = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.5" width="12.4" height="9" rx="1.4"/><path d="M5.5 14h5M8 11.5V14"/></svg>';
+const ICO_CMP = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l5.5 3.1v6.2L8 14.2 2.5 11.1V4.9z"/><path d="M2.6 5L8 8l5.4-3M8 8v6"/></svg>';
+const ICO_AVISO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4.2M12 17.2v.1"/></svg>';
+const FMT_APV = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const dataApv = (iso) => (iso ? FMT_APV.format(new Date(iso)).replace(",", " às") : "—");
+function haQuanto(iso) {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "ontem" : `há ${d} dias`;
+}
+const urlPedido = (p) => `/admin/aprovacoes/pedidos/${p.repo.split("/").map(encodeURIComponent).join("/")}/${Number(p.numero)}`;
+// só links do GitHub viram <a>: o que vem de lá é dado de terceiro
+const linkSeguro = (u) => (/^https:\/\/github\.com\//.test(String(u || "")) ? String(u) : null);
+
+function chipChecks(c) {
+  const g = (c && c.geral) || "erro";
+  if (g === "verde") return '<span class="chip ok"><span class="pt"></span>Verificação ok</span>';
+  if (g === "vermelho") return '<span class="chip no"><span class="pt"></span>Verificação falhou</span>';
+  if (g === "pendente") return '<span class="chip warn pend"><span class="pt"></span>Verificando…</span>';
+  if (g === "sem") return '<span class="chip mut"><span class="pt"></span>Sem verificação</span>';
+  return '<span class="chip mut"><span class="pt"></span>Verificação ilegível</span>';
+}
+const chipSit = (s) => `<span class="chip ${s === "APROVADO" ? "ok" : s === "RECUSADO" ? "no" : "warn"}">${esc(ROT_SIT[s] || s)}</span>`;
+const quemPediu = (p) => (p.identificado
+  ? `${avatarMini(p.nome || p.solicitante)}<b>${esc(p.nome || p.solicitante)}</b><span class="mono">${esc(p.solicitante)}</span>`
+  : '<span class="chip no">Sem identificação de quem pediu</span>');
+
+function pintarBadgeAprov() {
+  const b = el("apvBadge");
+  const n = APV.abertos || 0;
+  b.textContent = n > 99 ? "99+" : String(n);
+  b.classList.toggle("hidden", !n);
+  el("apvQAbertos").textContent = APV.abertos == null ? "" : String(n);
+}
+
+// Chamado no boot: decide se a aba aparece. 403 = não aprova (aba some); erro de rede = some também.
+async function carregarAcessoAprovacoes() {
+  try {
+    const r = await api("/admin/aprovacoes/acesso");
+    APV.pode = true; APV.configurado = !!r.configurado;
+  } catch { APV.pode = false; APV.configurado = false; }
+  el("railAprov").classList.toggle("hidden", !APV.pode);
+  if (APV.pode && APV.configurado) {
+    // contador do menu sem esperar a pessoa abrir a aba
+    api("/admin/aprovacoes/pedidos?situacao=abertos")
+      .then((d) => { APV.abertos = (d.pedidos || []).length; pintarBadgeAprov(); })
+      .catch(() => {});
+  }
+}
+
+const skApv = () => repetir(3, () => `<div class="apv-item" aria-hidden="true"><span class="sk" style="width:92px;height:22px"></span>
+  <div><span class="sk" style="width:55%;height:15px"></span><span class="sk" style="width:80%;height:12px"></span><span class="sk" style="width:30%;height:12px"></span></div>
+  <span class="sk" style="width:110px;height:20px"></span></div>`);
+
+async function carregarAprovacoes() {
+  APV.carregou = true;
+  el("apvConfig").classList.toggle("hidden", APV.configurado);
+  el("apvListaView").classList.toggle("hidden", !APV.configurado);
+  if (!APV.configurado) return;
+  const caixa = el("apvItens");
+  caixa.innerHTML = skApv();
+  el("apvCount").textContent = "";
+  try {
+    const d = await api("/admin/aprovacoes/pedidos?situacao=" + APV.sit);
+    APV.itens = d.pedidos || [];
+    if (APV.sit === "abertos") { APV.abertos = APV.itens.length; pintarBadgeAprov(); }
+    renderListaAprov();
+  } catch (e) {
+    caixa.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function renderListaAprov() {
+  const caixa = el("apvItens");
+  const n = APV.itens.length;
+  el("apvCount").textContent = APV.sit === "abertos"
+    ? (n === 1 ? "1 pedido esperando decisão" : `${n} pedidos esperando decisão`)
+    : `${n} decidido(s) recentemente`;
+  if (!n) {
+    caixa.innerHTML = `<div class="empty">${APV.sit === "abertos" ? "Nenhum pedido esperando aprovação. Tudo em dia." : "Nenhum pedido decidido ainda."}</div>`;
+    return;
+  }
+  caixa.innerHTML = APV.itens.map((p, i) => {
+    const lado = APV.sit === "abertos"
+      ? `${chipChecks(p.checks)}${p.rascunho ? '<span class="chip mut">Rascunho</span>' : ""}`
+      : `${chipSit(p.situacao)}<span class="hint">${p.decisao && p.decisao.nome ? "por " + esc(p.decisao.nome) : p.decisao && !p.decisao.peloPainel ? "decidido direto no GitHub" : ""}</span>
+         <span class="hint">${esc(dataApv(p.decisao && p.decisao.quando || p.fechadoEm))}</span>`;
+    return `<button type="button" class="apv-item" data-i="${i}">
+      <span class="apv-sis">${esc(p.sistema)}</span>
+      <div style="min-width:0">
+        <div class="apv-tit">${esc(p.titulo)}<span class="num">#${esc(p.numero)}</span></div>
+        <div class="apv-mot">${p.motivo ? esc(p.motivo) : '<span class="hint">Sem motivo informado.</span>'}</div>
+        <div class="apv-meta">${quemPediu(p)}<span>·</span><span title="${esc(dataApv(p.criadoEm))}">pedido ${esc(haQuanto(p.criadoEm))}</span></div>
+      </div>
+      <div class="apv-lado">${lado}</div>
+    </button>`;
+  }).join("");
+  caixa.querySelectorAll(".apv-item").forEach((b) => b.onclick = () => abrirPedido(APV.itens[Number(b.dataset.i)]));
+  cascata(caixa);
+}
+
+el("apvSeg").querySelectorAll("[data-apvsit]").forEach((b) => b.onclick = () => {
+  if (APV.sit === b.dataset.apvsit) return;
+  APV.sit = b.dataset.apvsit;
+  el("apvSeg").querySelectorAll("[data-apvsit]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); });
+  carregarAprovacoes();
+});
+el("apvAtualizar").onclick = () => carregarAprovacoes();
+
+/* ── diff ──
+   O GitHub manda o patch unificado de cada arquivo. Aqui ele vira linhas numeradas
+   (antes/depois) e, no modo "antes e depois", as remoções e adições de um mesmo trecho
+   são pareadas lado a lado. Todo texto passa por esc(): é código de terceiro. */
+function lerPatch(patch) {
+  const blocos = [];
+  let atual = null, a = 0, b = 0;
+  for (const linha of String(patch || "").split("\n")) {
+    const m = linha.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/);
+    if (m) { a = Number(m[1]); b = Number(m[2]); atual = { cab: linha, linhas: [] }; blocos.push(atual); continue; }
+    if (!atual) continue;
+    const c = linha[0], txt = linha.slice(1);
+    if (c === "+") atual.linhas.push({ t: "add", b: b++, txt });
+    else if (c === "-") atual.linhas.push({ t: "del", a: a++, txt });
+    else if (c === "\\") atual.linhas.push({ t: "meta", txt: linha });
+    else atual.linhas.push({ t: "ctx", a: a++, b: b++, txt });
+  }
+  return blocos;
+}
+
+function difUnificado(blocos) {
+  return `<table class="dif"><tbody>${blocos.map((bl) => `<tr class="hunk"><td colspan="4">${esc(bl.cab)}</td></tr>` + bl.linhas.map((l) => {
+    if (l.t === "meta") return `<tr class="meta"><td class="n"></td><td class="n"></td><td class="s"></td><td class="c">${esc(l.txt)}</td></tr>`;
+    const sinal = l.t === "add" ? "+" : l.t === "del" ? "−" : " ";
+    return `<tr class="${l.t}"><td class="n">${l.a ?? ""}</td><td class="n">${l.b ?? ""}</td><td class="s">${sinal}</td><td class="c">${esc(l.txt) || " "}</td></tr>`;
+  }).join("")).join("")}</tbody></table>`;
+}
+
+function difLadoALado(blocos) {
+  const meia = (l, lado) => {
+    if (!l) return '<td class="n vazio"></td><td class="c vazio' + (lado === "dir" ? " meio" : "") + '"></td>';
+    const cls = l.t === "ctx" ? "" : l.t;
+    const num = lado === "esq" ? l.a : l.b;
+    return `<td class="n ${cls}${lado === "dir" ? " meio" : ""}">${num ?? ""}</td><td class="c ${cls}">${esc(l.txt) || " "}</td>`;
+  };
+  let html = '<table class="dif split"><tbody><tr class="lado-tit"><td colspan="2">Antes</td><td colspan="2" class="meio">Depois</td></tr>';
+  for (const bl of blocos) {
+    html += `<tr class="hunk"><td colspan="4">${esc(bl.cab)}</td></tr>`;
+    const ls = bl.linhas;
+    for (let i = 0; i < ls.length;) {
+      const l = ls[i];
+      if (l.t === "ctx") { html += `<tr>${meia(l, "esq")}${meia(l, "dir")}</tr>`; i++; continue; }
+      if (l.t === "meta") { html += `<tr class="meta"><td class="n"></td><td class="c" colspan="3">${esc(l.txt)}</td></tr>`; i++; continue; }
+      // um trecho alterado: remoções seguidas das adições que as substituem
+      const dels = [], adds = [];
+      while (i < ls.length && ls[i].t === "del") dels.push(ls[i++]);
+      while (i < ls.length && ls[i].t === "add") adds.push(ls[i++]);
+      for (let k = 0; k < Math.max(dels.length, adds.length); k++) html += `<tr>${meia(dels[k], "esq")}${meia(adds[k], "dir")}</tr>`;
+    }
+  }
+  return html + "</tbody></table>";
+}
+
+const barrinha = (ad, rm) => {
+  const tot = ad + rm; if (!tot) return "";
+  const nA = Math.round((ad / tot) * 5);
+  return `<span class="apv-barrinha" aria-hidden="true">${[0, 1, 2, 3, 4].map((k) => `<i class="${k < nA ? "a" : "r"}"></i>`).join("")}</span>`;
+};
+
+function renderArquivos() {
+  const d = APV.det;
+  const caixa = el("apvArqs");
+  caixa.innerHTML = d.arquivos.map((f, i) => {
+    const linhas = (f.adicoes || 0) + (f.remocoes || 0);
+    const aberto = f._aberto ?? linhas <= 400; // arquivo enorme começa fechado
+    f._aberto = aberto;
+    return `<div class="apv-arq${aberto ? " aberto" : ""}" data-f="${i}">
+      <button type="button" class="apv-arq-cab" aria-expanded="${aberto}">
+        <svg class="seta" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+        <span class="cam">${esc(f.arquivo)}${f.anterior ? `<small>antes: ${esc(f.anterior)}</small>` : ""}</span>
+        <span class="chip ${f.status === "added" ? "ok" : f.status === "removed" ? "no" : "mut"}">${esc(ROT_ST_ARQ[f.status] || f.status)}</span>
+        <span class="mais">+${esc(f.adicoes)}</span><span class="menos">−${esc(f.remocoes)}</span>${barrinha(f.adicoes, f.remocoes)}
+      </button>
+      <div class="apv-arq-corpo">${aberto ? corpoArquivo(f) : ""}</div>
+    </div>`;
+  }).join("");
+  caixa.querySelectorAll(".apv-arq").forEach((box) => box.querySelector(".apv-arq-cab").onclick = () => {
+    const f = d.arquivos[Number(box.dataset.f)];
+    f._aberto = !f._aberto;
+    box.classList.toggle("aberto", f._aberto);
+    box.querySelector(".apv-arq-cab").setAttribute("aria-expanded", String(f._aberto));
+    const corpo = box.querySelector(".apv-arq-corpo");
+    if (f._aberto && !corpo.innerHTML) corpo.innerHTML = corpoArquivo(f);
+  });
+}
+function corpoArquivo(f) {
+  if (f.semDiff) return '<div class="apv-sem">O GitHub não mostra o conteúdo deste arquivo (binário ou grande demais). Abra o pedido no GitHub para ver.</div>';
+  const blocos = lerPatch(f.patch);
+  const t = APV.modo === "lado" ? difLadoALado(blocos) : difUnificado(blocos);
+  return t + (f.cortado ? '<div class="apv-sem">Diff muito grande: mostrando só o começo. O restante está no GitHub.</div>' : "");
+}
+
+/* ── detalhe ── */
+async function abrirPedido(p) {
+  el("apvListaView").classList.add("hidden");
+  const caixa = el("apvDetalhe");
+  caixa.classList.remove("hidden");
+  caixa.innerHTML = `<button class="btn ghost sm apv-voltar" id="apvVoltar">‹ Voltar aos pedidos</button>
+    <div class="apv-cab"><span class="sk" style="width:120px;height:20px"></span><span class="sk" style="width:60%;height:22px;margin-top:10px"></span><span class="sk" style="width:90%;height:50px;margin-top:14px"></span></div>`;
+  el("apvVoltar").onclick = voltarListaAprov;
+  window.scrollTo({ top: 0 });
+  try {
+    APV.det = await api(urlPedido(p));
+    renderDetalheAprov();
+  } catch (e) {
+    caixa.innerHTML = `<button class="btn ghost sm apv-voltar" id="apvVoltar">‹ Voltar aos pedidos</button><div class="empty">${esc(e.message)}</div>`;
+    el("apvVoltar").onclick = voltarListaAprov;
+  }
+}
+function voltarListaAprov() {
+  APV.det = null;
+  el("apvDetalhe").classList.add("hidden");
+  el("apvDetalhe").innerHTML = "";
+  el("apvListaView").classList.remove("hidden");
+}
+
+function renderDetalheAprov() {
+  const { pedido: p, analise: an, bloqueios, podeAprovar, totais } = APV.det;
+  const gh = linkSeguro(p.url);
+  const telas = an.telas.map((t) => `<div class="apv-tela"><span class="ico-t">${ICO_TELA}</span>
+      <div style="min-width:0"><div class="nm">${esc(t.tela)} <span class="chip mut" style="margin-left:4px">${esc(ROT_ST_ARQ[t.status] || t.status)}</span></div><div class="arq">${esc(t.arquivo)}</div></div>
+      ${t.rotas.map((r) => `<span class="apv-rota${t.deduzida ? " palpite" : ""}" title="${t.deduzida ? "Rota não encontrada no App.tsx — palpite pelo nome do arquivo" : "Rota lida do App.tsx do pedido"}">${esc(r)}</span>`).join("")}
+    </div>`).join("");
+  const comps = an.componentes.map((c) => `<div class="apv-tela"><span class="ico-t cmp">${ICO_CMP}</span>
+      <div style="min-width:0"><div class="nm">${esc(c.componente)} <span class="hint">componente compartilhado — pode aparecer em várias telas</span></div><div class="arq">${esc(c.arquivo)}</div></div></div>`).join("");
+  const checks = p.situacao !== "ABERTO" ? '<div class="hint">Pedido já decidido.</div>'
+    : (p.checks.itens.length ? p.checks.itens.map((c) => `<div class="apv-check"><span class="bola ${esc(c.estado)}"></span>${esc(c.nome)}
+        ${c.obrigatorio ? '<span class="chip mut" title="Sem esta verificação verde o pedido não pode ser aprovado">OBRIGATÓRIA</span>' : ""}
+        ${linkSeguro(c.url) ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">ver ↗</a>` : ""}</div>`).join("")
+      : '<div class="hint">Nenhuma verificação automática rodou neste pedido. Sem build verde não é possível aprovar.</div>')
+      + ((p.checks.faltando || []).length ? `<div class="hint" style="margin-top:8px">Falta a verificação obrigatória: ${p.checks.faltando.map((n) => `<b>${esc(n)}</b>`).join(", ")}.</div>` : "");
+  const alerta = an.alerta.length ? `<div class="apv-alerta" role="alert">${ICO_AVISO}<div>
+      <b class="t">Atenção: este pedido mexe fora das telas</b>
+      Pedidos de alteração só podem tocar em <code>src/pages/</code> e <code>src/components/</code>. Estes arquivos ficam fora (servidor, configuração, dependências ou automações), por isso o pedido não pode ser aprovado por aqui:
+      <ul>${an.alerta.map((a) => `<li><code>${esc(a.arquivo)}</code> · ${esc(ROT_ST_ARQ[a.status] || a.status)}</li>`).join("")}</ul></div></div>` : "";
+  const bloq = p.situacao === "ABERTO" && bloqueios.length ? `<div class="apv-alerta atencao">${ICO_AVISO}<div>
+      <b class="t">Ainda não dá para aprovar</b><ul>${bloqueios.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div></div>` : "";
+  const decisao = p.situacao !== "ABERTO" ? `<div class="apv-decisao">${chipSit(p.situacao)} em ${esc(dataApv(p.fechadoEm))}</div>` : "";
+  const acoes = p.situacao === "ABERTO" ? `<div class="apv-acoes">
+      <span class="hint">${podeAprovar ? "Revisou as telas e o código? Aprovar faz o merge e a mudança entra na versão principal do sistema." : esc(bloqueios[0] || "")}</span>
+      <button class="btn danger" id="apvRecusar">Recusar…</button>
+      <button class="btn pri" id="apvAprovar" ${podeAprovar ? "" : "disabled"}>Aprovar alteração</button>
+    </div>` : "";
+
+  el("apvDetalhe").innerHTML = `<button class="btn ghost sm apv-voltar" id="apvVoltar">‹ Voltar aos pedidos</button>
+    <div class="apv-cab">
+      <div class="apv-cab-top">
+        <span class="apv-sis">${esc(p.sistema)}</span>${chipSit(p.situacao)}${p.situacao === "ABERTO" ? chipChecks(p.checks) : ""}
+        ${gh ? `<a class="btn ghost sm" style="margin-left:auto" href="${esc(gh)}" target="_blank" rel="noopener noreferrer">Ver no GitHub ↗</a>` : ""}
+      </div>
+      <h3>${esc(p.titulo)} <span class="mono hint">#${esc(p.numero)}</span></h3>
+      <div class="apv-meta">${quemPediu(p)}<span>·</span><span>pedido em ${esc(dataApv(p.criadoEm))}</span><span>·</span><span class="mono">${esc(p.repo)}</span></div>
+      <div class="apv-motivo"><span class="k">Motivo</span>${p.motivo ? esc(p.motivo) : '<span class="hint">Quem pediu não informou o motivo.</span>'}</div>
+      ${p.descricao ? `<div class="apv-desc">${esc(p.descricao)}</div>` : ""}
+    </div>
+    ${decisao}${alerta}${bloq}
+    <div class="apv-grade">
+      <div class="apv-card"><span class="apv-sec-tit">TELAS E ROTAS AFETADAS</span>
+        ${telas || comps ? telas + comps : '<div class="hint">Nenhuma tela ou componente alterado — veja os arquivos abaixo.</div>'}
+        ${an.rotasLidas ? "" : '<div class="hint" style="margin-top:8px">Não foi possível ler o App.tsx deste repositório: as rotas são palpites pelo nome do arquivo.</div>'}
+      </div>
+      <div class="apv-card"><span class="apv-sec-tit">VERIFICAÇÃO AUTOMÁTICA</span>${checks}</div>
+    </div>
+    <div class="apv-arqs-top">
+      <span class="apv-sec-tit" style="margin:0">ARQUIVOS ALTERADOS</span>
+      <span class="tot">${esc(totais.arquivos)} arquivo(s) · <span class="mais">+${esc(totais.adicoes)}</span> <span class="menos">−${esc(totais.remocoes)}</span></span>
+      <div class="apv-seg" id="apvModo" role="group" aria-label="Como mostrar as diferenças">
+        <button type="button" data-modo="unificado" class="${APV.modo === "unificado" ? "on" : ""}">Unificado</button>
+        <button type="button" data-modo="lado" class="${APV.modo === "lado" ? "on" : ""}">Antes e depois</button>
+      </div>
+    </div>
+    <div id="apvArqs"></div>
+    ${acoes}`;
+  el("apvVoltar").onclick = voltarListaAprov;
+  el("apvModo").querySelectorAll("[data-modo]").forEach((b) => b.onclick = () => {
+    if (APV.modo === b.dataset.modo) return;
+    APV.modo = b.dataset.modo;
+    el("apvModo").querySelectorAll("[data-modo]").forEach((x) => x.classList.toggle("on", x === b));
+    renderArquivos();
+  });
+  renderArquivos();
+  if (el("apvAprovar")) el("apvAprovar").onclick = aprovarPedido;
+  if (el("apvRecusar")) el("apvRecusar").onclick = recusarPedido;
+}
+
+async function aprovarPedido() {
+  const p = APV.det.pedido;
+  const ok = await confirmar({
+    titulo: "Aprovar esta alteração?",
+    mensagem: `<b>${esc(p.titulo)}</b><br/>Pedida por <b>${esc(p.nome || p.solicitante)}</b> para o <b>${esc(p.sistema)}</b>.<br/><br/>O pedido entra na versão principal do sistema (merge). Se o sistema publica sozinho pelo GitHub, a mudança vai ao ar em seguida.`,
+    ok: "Aprovar alteração",
+  });
+  if (!ok) return;
+  const b = el("apvAprovar"); carregando(b);
+  try {
+    const r = await api(urlPedido(p) + "/aprovar", { method: "POST", body: JSON.stringify({ sha: p.sha }) });
+    toast(`<b>Alteração aprovada.</b> ${esc(p.titulo)}${(r.avisos || []).map((a) => "<br/>" + esc(a)).join("")}`);
+    voltarListaAprov(); carregarAprovacoes();
+  } catch (e) {
+    toast(`<b>Não aprovado.</b> ${esc(e.message)}`, 9000);
+    b.classList.remove("loading"); b.disabled = false;
+    if (/mudan|decidido|atualize/i.test(e.message)) abrirPedido(p); // recarrega o que mudou
+  }
+}
+
+function recusarPedido() {
+  const p = APV.det.pedido;
+  el("mdrMsg").innerHTML = `<b>${esc(p.titulo)}</b> · pedido de <b>${esc(p.nome || p.solicitante || "quem não se identificou")}</b>. O motivo vai como comentário no GitHub e o pedido é fechado.`;
+  el("mdrMotivo").value = ""; el("mdrErr").textContent = "";
+  const sim = el("mdrSim");
+  sim.classList.remove("loading"); sim.disabled = false;
+  el("mdrNao").onclick = fecharModal;
+  sim.onclick = async () => {
+    const motivo = el("mdrMotivo").value.trim();
+    if (motivo.length < 5) { el("mdrErr").textContent = "Escreva o motivo da recusa (pelo menos 5 letras)."; el("mdrMotivo").focus(); return; }
+    carregando(sim);
+    try {
+      const r = await api(urlPedido(p) + "/recusar", { method: "POST", body: JSON.stringify({ motivo }) });
+      fecharModal();
+      toast(`<b>Pedido recusado.</b> ${esc(p.titulo)}${(r.avisos || []).map((a) => "<br/>" + esc(a)).join("")}`);
+      voltarListaAprov(); carregarAprovacoes();
+    } catch (e) {
+      el("mdrErr").textContent = e.message;
+      sim.classList.remove("loading"); sim.disabled = false;
+    }
+  };
+  abrirModal("mdRecusar");
+}
+
+if (TOKEN && USER && (USER.admin || USER.aprovador)) entrar(); else { limparSessao(); }
 </script>
 </body>
 </html>
