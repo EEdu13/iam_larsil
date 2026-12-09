@@ -10,9 +10,9 @@
     "import:colaboradores": "node scripts/import-colaboradores.cjs",
     "import:colaboradores:dry": "node scripts/import-colaboradores.cjs --dry-run",
     "sql": "node scripts/run-sql.cjs",
+    "test:aprovacoes": "node scripts/test-aprovacoes.cjs",
     "set-senha": "node scripts/set-senha.cjs",
-    "test:login": "node scripts/test-login.cjs",
-    "test:aprovacoes": "node scripts/test-aprovacoes.cjs"
+    "test:login": "node scripts/test-login.cjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
