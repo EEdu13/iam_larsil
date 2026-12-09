@@ -32,10 +32,7 @@ ELSE
 DECLARE @aprovadores TABLE (ID INT NOT NULL, LOGIN VARCHAR(60) NOT NULL);
 INSERT INTO @aprovadores (ID, LOGIN) VALUES
     (465, 'eduardo.ferreira')
-    -- Reginaldo: há 3 ativos — confirmar com o Eduardo qual é e descomentar SÓ a linha certa:
-    -- ,(373, 'reginaldo.silva')            -- REGINALDO DA SILVA
-    -- ,(467, 'reginaldo.junior')           -- REGINALDO MARCOS GONCALVES JUNIOR
-    -- ,(662, 'reginaldo.marcos.junior')    -- REGINALDO MARCOS GONCALVES JUNIOR (2º cadastro)
+   ,(467, 'reginaldo.junior')           -- REGINALDO MARCOS GONCALVES JUNIOR (escolhido pelo Eduardo em 09/12)
     -- Mais gente no futuro: ,(<ID>, '<login>')
 ;
 
