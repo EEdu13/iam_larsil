@@ -86,9 +86,31 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
     return { repo: config.repos.find((r) => r.toLowerCase() === repo.toLowerCase()), numero };
   }
 
+  /**
+   * Token fine-grained NÃO lê /check-runs (o GitHub responde 403 "Resource not accessible by personal
+   * access token"). Nesse caso monta a mesma lista pelos jobs do GitHub Actions (permissão Actions: leitura),
+   * no formato de check_runs que o resumirChecks espera. Todo job vem do app github-actions.
+   */
+  async function checkRunsPeloActions(repo, sha) {
+    const lista = await gh.get(`/repos/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=50`);
+    const check_runs = [];
+    for (const run of (lista && lista.workflow_runs) || []) {
+      if (run.head_sha !== sha) continue;
+      const jobs = await gh.get(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
+      for (const j of (jobs && jobs.jobs) || []) {
+        check_runs.push({ name: j.name, status: j.status, conclusion: j.conclusion, html_url: j.html_url, app: { slug: "github-actions" } });
+      }
+    }
+    return { check_runs };
+  }
+
   async function checksDe(repo, sha) {
     const [runs, status] = await Promise.all([
-      gh.get(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`).catch((e) => { if (e.status === 404) return null; throw e; }),
+      gh.get(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`).catch((e) => {
+        if (e.status === 404) return null;
+        if (e.status === 403) return checkRunsPeloActions(repo, sha);
+        throw e;
+      }),
       gh.get(`/repos/${repo}/commits/${sha}/status`).catch((e) => { if (e.status === 404) return null; throw e; }),
     ]);
     return resumirChecks(runs, status, config.checksObrigatorios || []);
