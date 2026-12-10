@@ -134,8 +134,12 @@ async function rodar() {
   conferir("override SSO_URL_CONTROLADORIA vale", ctrl.url === "http://localhost:5199");
   r = await chamar("GET", "/api/sso/meus-sistemas", { token: tokenDe(4) });
   const codsG = r.json.sistemas.map((s) => s.codigo);
-  conferir("global vê todos com URL (PORTALPCP com sso=false)", codsG.includes("PCP") && codsG.includes("PORTALPCP") && !codsG.includes("FROTAS")
-    && r.json.sistemas.find((s) => s.codigo === "PORTALPCP").sso === false);
+  conferir("global SEM permissão de portal não vê nenhum (decisão 10/12)", r.status === 200 && codsG.length === 0, JSON.stringify(r.json));
+  r = await emitir(4, "FACILITIES");
+  conferir("global SEM permissão não emite código → 403", r.status === 403);
+  usuarioPapeis[4] = ["PCP"];
+  r = await chamar("GET", "/api/sso/meus-sistemas", { token: tokenDe(4) });
+  conferir("global com pcp.* vê só o PCP", r.json.sistemas.map((s) => s.codigo).join() === "PCP");
   r = await chamar("GET", "/api/sso/meus-sistemas", { token: tokenDe(6) });
   conferir("PCP sem pcp.acesso: quem tem pcp.tela:* vê", r.json.sistemas.map((s) => s.codigo).join() === "PCP");
   r = await chamar("GET", "/api/sso/meus-sistemas", { token: tokenDe(3) });

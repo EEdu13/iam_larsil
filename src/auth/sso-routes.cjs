@@ -20,7 +20,8 @@
 //   - em produção o destino do código vem SÓ da env SSO_URL_<CODIGO> (nunca do cadastro que o registry grava).
 //
 // Regra de acesso a um sistema (a mesma que os consumidores aplicam ao token / ao /api/auth/resolve):
-//   global → entra em todos;
+//   escopo GLOBAL NÃO abre portal (decisão do Eduardo, 10/12/2026): global é escopo de DADOS dentro dos sistemas;
+//   cada portal exige a própria permissão;
 //   sistema com permissão "<codigo>.acesso" cadastrada → precisa dela efetiva (papel/CONCEDER, sem NEGAR);
 //   sistema sem "<codigo>.acesso" (ex.: PCP, que só tem pcp.tela:*) → precisa de alguma permissão "<codigo>.*".
 // ════════════════════════════════════════════════════════════════════════════
@@ -60,7 +61,6 @@ function segredoConfere(recebido, esperado) {
 
 function temAcessoAoSistema(acesso, codigo, temPermissaoAcesso) {
   if (!acesso) return false;
-  if (acesso.global) return true;
   const ns = codigo.toLowerCase();
   const perms = acesso.permissoes || [];
   if (temPermissaoAcesso) return perms.includes(`${ns}.acesso`);
