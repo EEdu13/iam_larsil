@@ -57,5 +57,6 @@ async function rodarSync(motivo) {
     SYNC_EM_ANDAMENTO = false;
   }
 }
-setTimeout(() => rodarSync("startup"), 30_000);
-setInterval(() => rodarSync("intervalo"), 6 * 60 * 60 * 1000);
+// SYNC_COLABORADORES=0 desliga o sync (cópia local de teste não deve escrever no banco junto com a produção)
+if (process.env.SYNC_COLABORADORES !== "0") setTimeout(() => rodarSync("startup"), 30_000);
+if (process.env.SYNC_COLABORADORES !== "0") setInterval(() => rodarSync("intervalo"), 6 * 60 * 60 * 1000);
