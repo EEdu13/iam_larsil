@@ -1,5 +1,10 @@
 # Como um sistema novo consome a IAM Larsil
 
+> Este documento é o **contrato** (endpoints, formatos, erros). Para o **passo a passo de
+> implementação** — em que ordem fazer, o que copiar do Inventário de TI (consumidor real
+> em produção) e os erros que já custaram caro — veja
+> **[IMPLEMENTAR-IAM-EM-UM-SISTEMA.md](IMPLEMENTAR-IAM-EM-UM-SISTEMA.md)**.
+
 > **Regra de ouro:** todo sistema fala com a IAM pela **Auth API (HTTP)**. **Nunca** leia as
 > tabelas `IAM_*` direto, nem crie tabela de login/usuário própria. A tabela é detalhe interno;
 > a API é o contrato. É isso que impede a volta da bagunça de "uma tabela de usuário por sistema".
@@ -93,7 +98,38 @@ GET /api/auth/resolve   (com o Bearer)
 ```
 Use este quando quiser refletir mudança de permissão sem esperar o token expirar.
 
+> **A validação local não enxerga logout nem conta desativada.** O JWT é autocontido: uma
+> assinatura válida continua válida até o `exp` (`JWT_EXPIRA`, hoje 12h), mesmo depois de a
+> pessoa clicar em "Sair" ou de a TI desativar a conta. Só o `/api/auth/resolve` confere a
+> denylist e o `ATIVO`. Se você usa o jeito A, chame o `resolve` também — ao menos nas ações
+> sensíveis (gravar, aprovar, exportar) —, ou a sessão que a pessoa encerrou continua servindo
+> para agir no seu sistema.
+
 **Nunca confie em papel/escopo que venha do corpo/query do cliente. Só do token.**
+
+---
+
+## 2.1. Logout — `POST /api/auth/logout`  (com Bearer)
+
+Apagar o cookie/localStorage do seu lado **não encerra a sessão**: quem tiver uma cópia do
+token (extensão do navegador, log de proxy, máquina compartilhada) continua entrando com ela.
+Para encerrar de verdade, chame:
+
+```
+POST /api/auth/logout   (com o Bearer)
+→ 200 { ok: true }      token revogado; o /resolve passa a recusá-lo na hora
+→ 401                   o token já não valia (expirado ou já revogado) — para você, é o mesmo fim
+→ 503 { erro }          a IAM não conseguiu gravar a revogação; a sessão CONTINUA de pé
+```
+
+O token revogado entra em `iam.IAM_TOKENS_REVOGADOS` (guardamos o SHA-256 dele, nunca o
+token). As linhas vencidas são apagadas sozinhas, então a tabela fica do tamanho das sessões
+vivas.
+
+**No 503, não diga "você saiu".** Apague a sessão do seu lado do mesmo jeito — naquele
+navegador ninguém continua logado — mas avise que o encerramento completo não foi confirmado.
+Dizer que saiu quando o token segue valendo é pior do que não ter logout, porque a pessoa
+deixa de tomar providência.
 
 ---
 
@@ -149,15 +185,25 @@ O sistema consumidor **declara ele mesmo** o próprio sistema + telas/permissõe
 sozinho no console `/admin` da TI — **sem ninguém rodar SQL e sem tocar no schema**. Você (dev) chama
 uma vez no deploy (ou sempre que mudar suas telas); a IAM faz o upsert.
 
-**A TI configura UMA vez** (no Railway) a env `REGISTRY_KEYS` — um JSON `sistema → chave` — e te passa
-a SUA chave. Ex.: `REGISTRY_KEYS={"TAREFAS":"<chave-secreta>"}`. Sua chave só mexe no SEU sistema.
+**A TI configura UMA vez** (no Railway) a env `REGISTRY_KEY` — a **chave coletiva de registro**,
+a mesma para todos os sistemas — e te passa essa chave.
 
-### `POST /api/registry/sync`  (header `X-Registry-Key: <sua-chave>`)
+> Como a chave é coletiva, o campo **`sistema` é obrigatório** no corpo: sem chave por sistema a
+> IAM não tem como inferir de quem é o manifesto (`400 "Informe 'sistema' no corpo"`). E a chave
+> **não isola nada** — ela autoriza registrar qualquer sistema, inclusive os dos outros. Deixe o
+> `sistema` fixo no código do seu script (nunca vindo de env/argumento) e trate a chave como o
+> `JWT_SECRET`: se vazar, afeta todos os sistemas.
+>
+> A IAM também aceita `REGISTRY_KEYS` (JSON `sistema → chave`, uma chave por sistema, mais
+> isolado). Não é o que a Larsil usa hoje.
+
+### `POST /api/registry/sync`  (header `X-Registry-Key: <a chave coletiva>`)
 ```json
 {
+  "sistema": "TAREFAS",
   "nome": "Gerador de Tarefas",
   "url_base": "https://tarefas.larsil.com.br",
-  "modo": "sync",
+  "modo": "merge",
   "permissoes": [
     { "codigo": "tarefas.acesso",          "descricao": "Entrar no sistema" },
     { "codigo": "tarefas.tela:/",          "descricao": "Painel",         "grupo": "Início" },
@@ -170,8 +216,11 @@ Regras (validadas pela IAM):
 - Toda permissão precisa ser do **namespace do seu sistema**: `tarefas.…` (não dá pra criar `pcp.*`).
 - **Telas** seguem `tarefas.tela:<rota>` + `grupo` (a aba do menu) → ficam agrupadas no console, iguais
   às do PCP, prontas pra TI liberar/negar por pessoa e definir escopo.
-- `modo: "merge"` (padrão) só cria/atualiza. `modo: "sync"` também **remove** as suas permissões que
-  não vierem no manifesto (o manifesto vira a fonte da verdade). Só afeta o SEU sistema.
+- `modo: "merge"` (padrão) só cria/atualiza — **use este em script de deploy**. `modo: "sync"`
+  também **remove** as permissões do sistema que não vierem no manifesto, e essa remoção cascateia
+  para `IAM_USUARIO_PERMISSOES` e `IAM_PAPEL_PERMISSOES`: apaga a liberação que a TI fez pessoa por
+  pessoa, sem pergunta e sem undo. Um manifesto incompleto num deploy destrói configuração real.
+  Remover permissão é decisão consciente da TI pelo console, não efeito colateral de script.
 - `PCP` e `IAM` são reservados: a API recusa.
 - `url_base` só é gravada quando vem no corpo e é válida (em produção: `https`, sem `localhost`, usuário,
   senha, query ou hash); um sync **sem** `url_base` não apaga a URL. Com a chave mestra (`REGISTRY_KEY`) a
@@ -181,7 +230,9 @@ Regras (validadas pela IAM):
 - `url_base` é só cadastro/catálogo: o destino do login único em produção vem da env `SSO_URL_<CODIGO>` (seção 7).
 
 **Resposta** `200 { ok, sistema, criadas, atualizadas, removidas, permissoes_totais }`.
-Confira o estado atual com `GET /api/registry/me` (mesma chave).
+Confira o que entrou pelo retorno do próprio `sync`. O `GET /api/registry/me` só lista sistema e
+permissões quando a chave é **por sistema**; com a chave coletiva ele devolve apenas
+`{ chave: "mestra", aviso: … }` — para ver o estado completo, use o console `/admin`.
 
 Depois do sync, quem libera cada tela pra cada pessoa e define o escopo
 (COORDENADOR/SUPERVISOR/EQUIPE/PROJETO) é a TI, na tela **Usuários & Acessos** do `/admin` — sem SQL.

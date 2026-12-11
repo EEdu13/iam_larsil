@@ -2,6 +2,7 @@
 // Rotas de autenticação — o "login único" da Larsil.
 // ════════════════════════════════════════════════════════════════════════════
 //   POST /api/auth/login          { login, senha }  -> { token, usuario, senha_provisoria }
+//   POST /api/auth/logout          (auth)  -> invalida o token na hora
 //   POST /api/auth/trocar-senha    (auth)  { senhaAtual, novaSenha }
 //   GET  /api/auth/me              (auth)  -> dados do token
 //   POST /api/auth/renovar         (auth)  -> { token } novo, sem senha (sessões longas: conectores MCP)
@@ -14,6 +15,7 @@ const { hashSenha, verificarSenha } = require("../lib/hash.cjs");
 const { assinar } = require("../lib/jwt.cjs");
 const { auditar } = require("../lib/audit.cjs");
 const { resolverAcesso } = require("../lib/acesso.cjs");
+const { revogar } = require("../lib/revogacao.cjs");
 const { requireAuth } = require("./middleware.cjs");
 const { payloadDe, payloadDoToken, respostaLogin } = require("../lib/sessao.cjs");
 
@@ -57,6 +59,31 @@ router.post("/login", async (req, res) => {
   } catch (e) {
     console.error("[login]", e.message);
     res.status(500).json({ erro: "Falha no login" });
+  }
+});
+
+// Logout de verdade: o token entra na denylist (iam.IAM_TOKENS_REVOGADOS) e para de valer
+// na hora, em vez de continuar bom até o `exp`. Vale para todos os sistemas consumidores.
+//
+// Falha ao gravar responde 503: o sistema que chamou precisa saber que a sessão continua
+// de pé, para avisar a pessoa em vez de mostrar "Você saiu" e mentir.
+//
+// Token já expirado ou já revogado não chega aqui: o requireAuth recusa antes, com 401.
+// Do lado de quem chama, isso é indistinguível de sucesso — a sessão acabou de todo jeito.
+router.post("/logout", requireAuth, async (req, res) => {
+  try {
+    await revogar(req.token, { usuarioId: req.usuario.sub, expSegundos: req.usuario.exp });
+    try {
+      const pool = await getPool();
+      await auditar(pool, { usuarioId: req.usuario.sub, acao: "LOGOUT", ator: req.usuario.login });
+    } catch (e) {
+      // A sessão já morreu; o registro é o que falhou. Não é motivo para dizer que o logout não deu certo.
+      console.error("[logout] auditoria falhou:", e.message);
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    console.error("[logout]", e.message);
+    res.status(503).json({ erro: "Não foi possível encerrar a sessão agora. Tente de novo." });
   }
 });
 
