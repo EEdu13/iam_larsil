@@ -164,3 +164,4 @@ router.post("/sync", async (req, res) => {
 });
 
 module.exports = router;
+module.exports.requireRegistryKey = requireRegistryKey; // reaproveitado por servico-routes.cjs
