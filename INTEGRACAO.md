@@ -243,6 +243,37 @@ No seu sistema, use o `NOME` que vem no token e mostre `<img>` com fallback pra 
 Mantenha o `NOME` igual ao do cadastro (senão o casamento por nome erra o upload). Detalhes,
 segurança e a melhoria por CPF: ver **UNICO-PEOPLE-FOTOS.md** (§7).
 
+## 5.4 Lista de usuários para sistemas — `GET /api/servico/usuarios`
+
+Para sistemas que precisam saber quem existe na IAM e quem está ativo, sem um usuário logado.
+Chamada **sistema→IAM**, sem token: usa a mesma chave do registry (`X-Registry-Key`).
+Quem usa hoje:
+- **Inventário de TI**: liga o cadastro próprio ao usuário da IAM (o CPF serve para a primeira
+  ligação e para buscar os dados do RH);
+- **HelpDesk**: `?ativo=1`, para conferir a pessoa antes de abrir chamado em nome dela.
+
+```http
+GET /api/servico/usuarios            # todos
+GET /api/servico/usuarios?ativo=1    # só ativos (ou ?ativo=0)
+X-Registry-Key: <chave do registry>
+```
+
+Resposta: `{ "usuarios": [{ "id", "login", "nome", "cpf", "matricula", "email", "ativo", "estado", "origem" }] }`,
+ordenada por nome. `cpf` vem só com dígitos e `ativo` é sempre booleano. Não devolve senha, papéis
+nem escopo.
+
+**Chave de ligação = `id`** (o mesmo `sub` do token). Contas nunca são apagadas, só desativadas
+(`ativo = false`), então o `id` é estável para sempre: guarde-o no seu cadastro e espelhe o `ativo`.
+O CPF serve só para a primeira ligação de cadastros antigos.
+
+Registro: toda consulta vai para o log da IAM; `IAM_AUDITORIA` recebe no máximo uma linha por
+chamador a cada 24 h (`SERVICO_USUARIOS_LISTADOS`, ator `registry:<sistema>` ou `registry:mestra`,
+com o número de consultas desde a linha anterior).
+
+> Qualquer chave do registry (a mestra ou a de qualquer sistema) lê a lista inteira, com CPF e
+> e-mail. Trate a chave como dado pessoal: se vazar, vaza o cadastro. Restringir campos por
+> sistema é uma melhoria ainda a decidir.
+
 ## 6. Checklist do projeto novo
 - [ ] Não criar tabela de login/usuário própria
 - [ ] Login chama `POST /api/auth/login` (nunca compara senha na mão)
