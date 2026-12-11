@@ -22,6 +22,11 @@ const PREFIXO_BRANCH = "pedido/";
 const DOMINIO_EMAIL_PEDIDO = "pedidos.invalid";
 const reRepo = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
+function urlPrevia(v) {
+  const u = String(v || "").trim().replace(/\/+$/, "");
+  return /^https?:\/\/[a-z0-9.:-]+$/i.test(u) ? u : null;
+}
+
 /** Lê a configuração do ambiente. Repos fora do formato dono/repo são ignorados. */
 function lerConfig(env = process.env) {
   const repos = String(env.APROVACOES_REPOS || REPOS_PADRAO)
@@ -38,6 +43,8 @@ function lerConfig(env = process.env) {
     repos: [...new Set(repos)],
     label: String(env.APROVACOES_LABEL || LABEL_PADRAO).trim() || LABEL_PADRAO,
     apiBase: String(env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, ""),
+    // endereço da PRÉVIA dos pedidos (portal com a mudança, só leitura — controladoria/lib/previa.mjs). Vazio = sem prévia.
+    previaUrl: urlPrevia(env.APROVACOES_PREVIA_URL),
   };
 }
 

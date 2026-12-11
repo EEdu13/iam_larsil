@@ -65,7 +65,7 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
   });
 
   router.get("/acesso", (req, res) => {
-    res.json({ configurado, repos: config.repos, label: config.label, aprovador: { login: req.aprovador.login, nome: req.aprovador.nome } });
+    res.json({ configurado, repos: config.repos, label: config.label, previaUrl: config.previaUrl || null, aprovador: { login: req.aprovador.login, nome: req.aprovador.nome } });
   });
 
   // sem token/repos a aba mostra o aviso de configuração; as rotas abaixo respondem 503 explicando
@@ -114,6 +114,23 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
       gh.get(`/repos/${repo}/commits/${sha}/status`).catch((e) => { if (e.status === 404) return null; throw e; }),
     ]);
     return resumirChecks(runs, status, config.checksObrigatorios || []);
+  }
+
+  /**
+   * Parecer do revisor de segurança (job "revisão de segurança" do CI comenta no PR com a marca abaixo).
+   * Só aceita comentário de bot (github-actions) — ninguém consegue forjar o parecer comentando à mão.
+   */
+  const MARCA_REVISAO = "<!-- revisao-seguranca -->";
+  async function revisaoDe(repo, numero) {
+    try {
+      const lista = (await gh.get(`/repos/${repo}/issues/${numero}/comments?per_page=100`)) || [];
+      const c = lista.filter((x) => x && x.user && x.user.type === "Bot" && String(x.body || "").startsWith(MARCA_REVISAO)).pop();
+      if (!c) return null;
+      return { texto: String(c.body).slice(MARCA_REVISAO.length).trim().slice(0, 20000), atualizadoEm: c.updated_at || c.created_at };
+    } catch (e) {
+      console.error("[aprovacoes] parecer do revisor:", e.message);
+      return { erro: true };
+    }
   }
 
   /** E-mail do autor de cada commit do PR (o MCP faz os commits como <login>@pedidos.invalid). */
@@ -292,7 +309,7 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
       if (!temLabel(pr)) return res.status(404).json({ erro: "Este PR não é um pedido de alteração." });
       const p = resumoPedido(alvo.repo, pr);
       const rotas = await rotasDoRepo(alvo.repo, p.sha);
-      const ctx = await contextoDe(alvo, pr, p, rotas.mapa);
+      const [ctx, revisao] = await Promise.all([contextoDe(alvo, pr, p, rotas.mapa), revisaoDe(alvo.repo, alvo.numero)]);
       const { arquivos, checks, analise } = ctx;
       const bloqueios = bloqueiosDe(p, checks, pr, req.aprovador.login, ctx);
       res.json({
@@ -300,6 +317,7 @@ function criarRotasAprovacoes({ requireAuth, conferir, registrar, decisoes, conf
         arquivos,
         analise: { ...analise, rotasLidas: rotas.achou },
         bloqueios,
+        revisao,
         podeAprovar: bloqueios.length === 0,
         totais: { arquivos: arquivos.length, adicoes: pr.additions || 0, remocoes: pr.deletions || 0 },
       });

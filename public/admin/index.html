@@ -1544,6 +1544,25 @@
   .apv-arqs-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
   .apv-arqs-top .tot{font-size:12.5px;color:var(--ink-3);font-weight:600}
   .apv-arqs-top .apv-seg{margin-left:auto}
+  /* prévia do pedido (portal com a mudança, num endereço separado e só leitura) */
+  .apv-ver-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:26px 0 12px}
+  .apv-ver-top .apv-seg{margin-left:auto}
+  .apv-previa-barra{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;background:var(--line-2)}
+  .apv-previa-barra .url{flex:1;min-width:160px;font:600 12px/1.2 ui-monospace,monospace;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .apv-previa-barra select{font-size:12.5px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .apv-previa-quadro{position:relative;border:1px solid var(--line);border-radius:0 0 12px 12px;overflow:hidden;background:#0f1a14;height:min(78vh,860px)}
+  .apv-previa-quadro iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+  .apv-previa-quadro .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#cfe0d4;font-size:14px;line-height:1.5}
+  .apv-revisao{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:16px;background:var(--card)}
+  .apv-revisao.ok{border-color:color-mix(in srgb,#2e7d4f 45%,var(--line))}
+  .apv-revisao.atencao{border-color:color-mix(in srgb,#c9a227 55%,var(--line))}
+  .apv-revisao.grave{border-color:color-mix(in srgb,#c0392b 60%,var(--line));background:color-mix(in srgb,#c0392b 6%,var(--card))}
+  .apv-revisao h4{margin:0 0 6px;font-size:14.5px}
+  .apv-revisao p{margin:6px 0;font-size:13.5px;line-height:1.5}
+  .apv-revisao ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
+  .apv-revisao li{margin:4px 0}
+  .apv-revisao code{font-size:12px}
+  .apv-revisao .rod{margin-top:8px;font-size:11.5px;color:var(--ink-3)}
   .mais{color:var(--accent-d);font-weight:700}.menos{color:var(--danger);font-weight:700}
 
   .apv-arq{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:12px;overflow:hidden}
@@ -5230,7 +5249,7 @@ function renderPapeis() {
    do Claude de quem pediu. O servidor fala com o GitHub (o token nunca vem para cá); esta
    tela só mostra e manda a decisão. Toda regra que importa (checks verdes, ninguém aprova
    o próprio pedido, quem pode aprovar) é conferida DE NOVO no servidor. */
-const APV = { pode: false, configurado: false, carregou: false, sit: "abertos", itens: [], det: null, modo: "unificado", abertos: null };
+const APV = { pode: false, configurado: false, carregou: false, sit: "abertos", itens: [], det: null, modo: "unificado", abertos: null, previaUrl: null, ver: "previa" };
 const ROT_SIT = { ABERTO: "Aberto", APROVADO: "Aprovado", RECUSADO: "Recusado" };
 const ROT_ST_ARQ = { added: "novo", modified: "alterado", removed: "removido", renamed: "renomeado", copied: "copiado", changed: "alterado" };
 const ICO_TELA = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.5" width="12.4" height="9" rx="1.4"/><path d="M5.5 14h5M8 11.5V14"/></svg>';
@@ -5277,7 +5296,7 @@ function pintarBadgeAprov() {
 async function carregarAcessoAprovacoes() {
   try {
     const r = await api("/admin/aprovacoes/acesso");
-    APV.pode = true; APV.configurado = !!r.configurado;
+    APV.pode = true; APV.configurado = !!r.configurado; APV.previaUrl = r.previaUrl || null;
   } catch { APV.pode = false; APV.configurado = false; }
   el("railAprov").classList.toggle("hidden", !APV.pode);
   if (APV.pode && APV.configurado) {
@@ -5486,7 +5505,7 @@ function renderDetalheAprov() {
       <b class="t">Ainda não dá para aprovar</b><ul>${bloqueios.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div></div>` : "";
   const decisao = p.situacao !== "ABERTO" ? `<div class="apv-decisao">${chipSit(p.situacao)} em ${esc(dataApv(p.fechadoEm))}</div>` : "";
   const acoes = p.situacao === "ABERTO" ? `<div class="apv-acoes">
-      <span class="hint">${podeAprovar ? "Revisou as telas e o código? Aprovar faz o merge e a mudança entra na versão principal do sistema." : esc(bloqueios[0] || "")}</span>
+      <span class="hint">${podeAprovar ? "Olhou a prévia e o código? Aprovar coloca a mudança no ar em 3 a 5 minutos." : esc(bloqueios[0] || "")}</span>
       <button class="btn danger" id="apvRecusar">Recusar…</button>
       <button class="btn pri" id="apvAprovar" ${podeAprovar ? "" : "disabled"}>Aprovar alteração</button>
     </div>` : "";
@@ -5510,7 +5529,17 @@ function renderDetalheAprov() {
       </div>
       <div class="apv-card"><span class="apv-sec-tit">VERIFICAÇÃO AUTOMÁTICA</span>${checks}</div>
     </div>
-    <div class="apv-arqs-top">
+    ${htmlRevisao(APV.det.revisao, p)}
+    <div class="apv-ver-top">
+      <span class="apv-sec-tit" style="margin:0">O QUE MUDA</span>
+      ${temPrevia(p) ? `<div class="apv-seg" id="apvVer" role="group" aria-label="Ver a prévia ou o código">
+        <button type="button" data-ver="previa" class="${APV.ver === "previa" ? "on" : ""}">Prévia da tela</button>
+        <button type="button" data-ver="codigo" class="${APV.ver === "codigo" ? "on" : ""}">Código</button>
+      </div>` : ""}
+    </div>
+    <div id="apvPrevia" class="${temPrevia(p) && APV.ver === "previa" ? "" : "hidden"}"></div>
+    <div id="apvCodigo" class="${temPrevia(p) && APV.ver === "previa" ? "hidden" : ""}">
+    <div class="apv-arqs-top" style="margin-top:0">
       <span class="apv-sec-tit" style="margin:0">ARQUIVOS ALTERADOS</span>
       <span class="tot">${esc(totais.arquivos)} arquivo(s) · <span class="mais">+${esc(totais.adicoes)}</span> <span class="menos">−${esc(totais.remocoes)}</span></span>
       <div class="apv-seg" id="apvModo" role="group" aria-label="Como mostrar as diferenças">
@@ -5519,6 +5548,7 @@ function renderDetalheAprov() {
       </div>
     </div>
     <div id="apvArqs"></div>
+    </div>
     ${acoes}`;
   el("apvVoltar").onclick = voltarListaAprov;
   el("apvModo").querySelectorAll("[data-modo]").forEach((b) => b.onclick = () => {
@@ -5528,15 +5558,103 @@ function renderDetalheAprov() {
     renderArquivos();
   });
   renderArquivos();
+  if (el("apvVer")) el("apvVer").querySelectorAll("[data-ver]").forEach((b) => b.onclick = () => {
+    if (APV.ver === b.dataset.ver) return;
+    APV.ver = b.dataset.ver;
+    el("apvVer").querySelectorAll("[data-ver]").forEach((x) => x.classList.toggle("on", x === b));
+    el("apvPrevia").classList.toggle("hidden", APV.ver !== "previa");
+    el("apvCodigo").classList.toggle("hidden", APV.ver !== "codigo");
+    if (APV.ver === "previa" && !el("apvPrevia").innerHTML) montarPrevia(p, an);
+  });
+  if (temPrevia(p) && APV.ver === "previa") montarPrevia(p, an);
   if (el("apvAprovar")) el("apvAprovar").onclick = aprovarPedido;
   if (el("apvRecusar")) el("apvRecusar").onclick = recusarPedido;
+}
+
+/* ── parecer do revisor de segurança (comentário do CI no PR; o servidor só aceita comentário de bot) ── */
+function htmlRevisao(rv, p) {
+  if (p.situacao !== "ABERTO") return "";
+  if (!rv) return '<div class="apv-revisao"><h4>Revisão de segurança</h4><p class="hint">Ainda sem parecer: a revisão automática roda junto com a verificação (alguns minutos depois do pedido).</p></div>';
+  if (rv.erro) return '<div class="apv-revisao"><h4>Revisão de segurança</h4><p class="hint">Não consegui ler o parecer agora. Veja no GitHub.</p></div>';
+  const linhas = String(rv.texto).split("\n");
+  const tit = (linhas.find((l) => l.startsWith("## ")) || "## Revisão de segurança").slice(3);
+  const cls = /GRAVE/.test(tit) ? "grave" : /avisos/i.test(tit) ? "atencao" : "ok";
+  const fmt = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  let html = "", lista = false;
+  for (const l of linhas) {
+    if (l.startsWith("## ")) continue;
+    if (/^<sub>/.test(l)) { if (lista) { html += "</ul>"; lista = false; } html += '<div class="rod">' + fmt(l.replace(/<\/?sub>/g, "")) + "</div>"; continue; }
+    const item = l.match(/^(\s*)- (.*)$/);
+    if (item) { if (!lista) { html += "<ul>"; lista = true; } html += "<li" + (item[1] ? ' style="list-style:circle;margin-left:14px"' : "") + ">" + fmt(item[2]) + "</li>"; continue; }
+    if (lista) { html += "</ul>"; lista = false; }
+    if (l.trim()) html += "<p>" + fmt(l) + "</p>";
+  }
+  if (lista) html += "</ul>";
+  return '<div class="apv-revisao ' + cls + '"><h4>' + fmt(tit) + "</h4>" + html + "</div>";
+}
+
+/* ── prévia: o portal com a mudança do pedido, num endereço separado e SÓ LEITURA (dados reais, login único) ── */
+const temPrevia = (p) => !!APV.previaUrl && p.situacao === "ABERTO";
+function rotasDaPrevia(an) {
+  const rotas = [...new Set(an.telas.flatMap((t) => t.rotas))].filter((r) => /^\/[A-Za-z0-9/_-]*$/.test(r));
+  return rotas.length ? rotas : ["/financeiro", "/"];
+}
+async function urlDaPrevia(p, rota) {
+  const preferido = rota.startsWith("/financeiro") ? "FINANCEIRO" : "CONTROLADORIA";
+  let ultimoErro = null;
+  for (const sistema of [preferido, preferido === "FINANCEIRO" ? "CONTROLADORIA" : "FINANCEIRO"]) {
+    try {
+      const r = await api("/sso/codigo", { method: "POST", body: JSON.stringify({ sistema }) });
+      const codigo = new URL(r.url).searchParams.get("codigo");
+      if (!codigo) throw new Error("O login único não devolveu o código.");
+      const q = new URLSearchParams({ codigo, sistema });
+      if (sistema === preferido) q.set("voltar", rota);
+      return APV.previaUrl + "/previa/" + Number(p.numero) + "?" + q;
+    } catch (e) { ultimoErro = e; }
+  }
+  throw ultimoErro || new Error("Não consegui abrir a prévia.");
+}
+function montarPrevia(p, an) {
+  const caixa = el("apvPrevia");
+  const rotas = rotasDaPrevia(an);
+  caixa.innerHTML = '<div class="apv-previa-barra"><span class="chip warn">SÓ LEITURA</span>'
+    + (rotas.length > 1 ? '<select id="apvPrevRota" aria-label="Tela da prévia">' + rotas.map((r) => '<option value="' + esc(r) + '">' + esc(r) + "</option>").join("") + "</select>" : "")
+    + '<span class="url" id="apvPrevUrl">' + esc(rotas[0]) + "</span>"
+    + '<button type="button" class="btn ghost sm" id="apvPrevRecarregar">Recarregar</button>'
+    + '<button type="button" class="btn ghost sm" id="apvPrevAba">Abrir em nova aba ↗</button></div>'
+    + '<div class="apv-previa-quadro" id="apvPrevQuadro"><div class="msg">Montando a prévia…</div></div>';
+  const rotaAtual = () => (el("apvPrevRota") ? el("apvPrevRota").value : rotas[0]);
+  const carregar = async () => {
+    const quadro = el("apvPrevQuadro");
+    quadro.innerHTML = '<div class="msg">Montando a prévia…</div>';
+    el("apvPrevUrl").textContent = rotaAtual();
+    try {
+      const url = await urlDaPrevia(p, rotaAtual());
+      const fr = document.createElement("iframe");
+      fr.title = "Prévia do pedido " + Number(p.numero);
+      fr.referrerPolicy = "no-referrer";
+      fr.src = url;
+      quadro.innerHTML = ""; quadro.appendChild(fr);
+    } catch (e) {
+      quadro.innerHTML = '<div class="msg">' + esc(e.message) + "<br/><br/>Sem acesso ao Financeiro nem à Controladoria, a prévia não abre com dados. Use a aba Código.</div>";
+    }
+  };
+  el("apvPrevRecarregar").onclick = carregar;
+  if (el("apvPrevRota")) el("apvPrevRota").onchange = carregar;
+  el("apvPrevAba").onclick = async () => {
+    // o código do login único é de uso único: a nova aba ganha um próprio
+    const aba = window.open("about:blank", "_blank");
+    try { const url = await urlDaPrevia(p, rotaAtual()); if (aba) { aba.opener = null; aba.location.href = url; } }
+    catch (e) { if (aba) aba.close(); toast("<b>Prévia.</b> " + esc(e.message)); }
+  };
+  carregar();
 }
 
 async function aprovarPedido() {
   const p = APV.det.pedido;
   const ok = await confirmar({
     titulo: "Aprovar esta alteração?",
-    mensagem: `<b>${esc(p.titulo)}</b><br/>Pedida por <b>${esc(p.nome || p.solicitante)}</b> para o <b>${esc(p.sistema)}</b>.<br/><br/>O pedido entra na versão principal do sistema (merge). Se o sistema publica sozinho pelo GitHub, a mudança vai ao ar em seguida.`,
+    mensagem: `<b>${esc(p.titulo)}</b><br/>Pedida por <b>${esc(p.nome || p.solicitante)}</b> para o <b>${esc(p.sistema)}</b>.<br/><br/>O pedido entra na versão principal do sistema e <b>vai ao ar sozinho em 3 a 5 minutos</b>.`,
     ok: "Aprovar alteração",
   });
   if (!ok) return;
